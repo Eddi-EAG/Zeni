@@ -1,0 +1,62 @@
+# Construit l'appli Android (APK) à chaque envoi sur main et la publie dans « Releases ».
+# Lien fixe pour l'installer : https://github.com/Eddi-EAG/Zeni/releases/latest/download/Zeni.apk
+name: Android
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npm test
+      - run: npm run build:native
+      - run: npx cap sync android
+
+      - name: Clé de signature
+        env:
+          KEYSTORE_B64: ${{ secrets.ZENI_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/zeni.p12"
+            echo "ZENI_KEYSTORE=$RUNNER_TEMP/zeni.p12" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Secret ZENI_KEYSTORE_B64 absent : APK signé avec une clé de test (les mises à jour demanderont de réinstaller)."
+          fi
+
+      - name: Compilation
+        working-directory: android
+        env:
+          ZENI_KEYSTORE_PASSWORD: ${{ secrets.ZENI_KEYSTORE_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/Zeni.apk"
+
+      - name: Publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v1.0.${{ github.run_number }}"
+          gh release create "$TAG" "$RUNNER_TEMP/Zeni.apk" --title "Zeni $TAG" --notes "Appli Android construite depuis ${GITHUB_SHA::7}. Installer : télécharge Zeni.apk sur ton téléphone et ouvre-le." --latest
+          # on ne garde que les 3 dernières versions
+          gh release list --limit 100 --json tagName -q '.[3:][].tagName' | xargs -r -I{} gh release delete {} --yes --cleanup-tag

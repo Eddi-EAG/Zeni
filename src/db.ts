@@ -1,0 +1,115 @@
+import Dexie, { type Table } from 'dexie'
+
+export type AccountKind = 'courant' | 'epargne' | 'invest' | 'especes'
+export interface Account { id?: number; name: string; kind: AccountKind }
+export interface Category { id?: number; name: string; hue: number; order: number; archived?: boolean }
+/** rollover : reçu après le 25 → compte pour le mois suivant. estimate : utilisé s'il n'y a aucun historique. */
+export interface IncomeSource { id?: number; name: string; rollover: boolean; estimate: number }
+export interface Charge { id?: number; name: string; amount: number }
+export type PotType = 'precaution' | 'objectif' | 'long'
+export interface Pot { id?: number; name: string; type: PotType; monthly: number; target?: number; deadline?: string; initial: number; accountId?: number }
+/** direction 'me' = on me doit ; 'them' = je dois. */
+export interface Iou { id?: number; person: string; direction: 'me' | 'them'; amount: number; date: string; note?: string; settled: boolean }
+export type TxKind = 'expense' | 'income' | 'transfer' | 'saving'
+export interface Tx {
+  id?: number
+  kind: TxKind
+  date: string
+  /** Mois budgétaire (peut différer du mois de la date pour un salaire). */
+  month: string
+  amount: number
+  /** Part qui compte dans mon budget (dépenses). Négatif = remboursement reçu. */
+  share: number
+  categoryId?: number
+  accountId?: number
+  toAccountId?: number
+  sourceId?: number
+  potId?: number
+  iouId?: number
+  label?: string
+  /** Identifiant de la ligne de relevé d'où vient l'opération (évite les doublons à l'import). */
+  importKey?: string
+  createdAt: number
+}
+export interface KV { key: string; value: unknown }
+
+class ZeniDB extends Dexie {
+  accounts!: Table<Account, number>
+  categories!: Table<Category, number>
+  sources!: Table<IncomeSource, number>
+  charges!: Table<Charge, number>
+  pots!: Table<Pot, number>
+  ious!: Table<Iou, number>
+  txs!: Table<Tx, number>
+  kv!: Table<KV, string>
+  constructor() {
+    super('zeni')
+    this.version(1).stores({
+      accounts: '++id',
+      categories: '++id, order',
+      sources: '++id',
+      charges: '++id',
+      pots: '++id',
+      ious: '++id',
+      txs: '++id, date, month, kind',
+      kv: 'key',
+    })
+  }
+}
+
+export const db = new ZeniDB()
+
+export const DEFAULT_CATEGORIES = [
+  'Courses', 'Resto & bars', 'Transport', 'Logement', 'Abonnements',
+  'Shopping', 'Loisirs', 'Santé', 'Cadeaux', 'Divers',
+]
+const HUES = [150, 25, 200, 265, 300, 340, 50, 175, 0, 230]
+
+export async function getKV<T>(key: string, fallback: T): Promise<T> {
+  const row = await db.kv.get(key)
+  return row ? (row.value as T) : fallback
+}
+export const setKV = (key: string, value: unknown) => db.kv.put({ key, value })
+
+let catInit: Promise<void> | null = null
+/** Crée les catégories par défaut une seule fois (transaction = pas de doublons même en parallèle). */
+export function ensureCategories() {
+  catInit ??= db.transaction('rw', db.categories, async () => {
+    if ((await db.categories.count()) === 0) {
+      await db.categories.bulkAdd(DEFAULT_CATEGORIES.map((name, i) => ({ name, hue: HUES[i % HUES.length], order: i })))
+    }
+  })
+  return catInit
+}
+
+export async function deleteTx(tx: Tx) {
+  await db.transaction('rw', db.txs, db.ious, async () => {
+    if (tx.iouId) await db.ious.delete(tx.iouId)
+    if (tx.id) await db.txs.delete(tx.id)
+  })
+}
+
+const TABLES = ['accounts', 'categories', 'sources', 'charges', 'pots', 'ious', 'txs', 'kv'] as const
+
+export async function exportAll() {
+  const data: Record<string, unknown[]> = {}
+  for (const t of TABLES) data[t] = await db.table(t).toArray()
+  return { app: 'zeni', version: 1, exportedAt: new Date().toISOString(), data }
+}
+
+export async function importAll(json: unknown) {
+  const j = json as { app?: string; data?: Record<string, unknown[]> }
+  if (j?.app !== 'zeni' || !j.data) throw new Error('Ce fichier n’est pas une sauvegarde Zeni.')
+  await db.transaction('rw', TABLES.map((t) => db.table(t)), async () => {
+    for (const t of TABLES) {
+      await db.table(t).clear()
+      if (j.data![t]?.length) await db.table(t).bulkAdd(j.data![t])
+    }
+  })
+}
+
+export async function wipeAll() {
+  await db.transaction('rw', TABLES.map((t) => db.table(t)), async () => {
+    for (const t of TABLES) await db.table(t).clear()
+  })
+}

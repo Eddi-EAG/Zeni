@@ -1,0 +1,152 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Odo } from './Odo'
+import { splitEur } from '../lib/money'
+
+/* ── Toast global ─────────────────────────── */
+type ToastMsg = { text: string; tone?: 'ok' | 'warn'; id: number }
+let push: ((t: ToastMsg) => void) | null = null
+export function toast(text: string, tone: 'ok' | 'warn' = 'ok') {
+  push?.({ text, tone, id: Date.now() })
+}
+export function ToastHost() {
+  const [msg, setMsg] = useState<ToastMsg | null>(null)
+  useEffect(() => {
+    push = setMsg
+    return () => { push = null }
+  }, [])
+  useEffect(() => {
+    if (!msg) return
+    const t = setTimeout(() => setMsg(null), msg.tone === 'warn' ? 6000 : 2600)
+    return () => clearTimeout(t)
+  }, [msg])
+  if (!msg) return null
+  return (
+    <div className={`toast ${msg.tone === 'warn' ? 'warn' : ''}`} role="status" onClick={() => setMsg(null)}>
+      {msg.text}
+    </div>
+  )
+}
+
+/* ── Feuille (monte en ressort, redescend à la fermeture) ── */
+export type CloseRef = { current: (() => void) | null }
+export function useCloseRef(): CloseRef { return useRef<(() => void) | null>(null) }
+
+export function Sheet({ title, onClose, children, action, closeRef }: {
+  title: string; onClose: () => void; children: ReactNode; action?: ReactNode; closeRef?: CloseRef
+}) {
+  const [closing, setClosing] = useState(false)
+  const sheetEl = useRef<HTMLDivElement>(null)
+  useEffect(() => { sheetEl.current?.focus({ preventScroll: true }) }, [])
+  const done = useRef(onClose)
+  done.current = onClose
+  const close = useCallback(() => {
+    setClosing((c) => {
+      if (!c) setTimeout(() => done.current(), reducedMotion() ? 0 : 230)
+      return true
+    })
+  }, [])
+  if (closeRef) closeRef.current = close
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && close()
+    window.addEventListener('keydown', k)
+    document.body.style.overflow = 'hidden'
+    return () => {
+      window.removeEventListener('keydown', k)
+      document.body.style.overflow = ''
+    }
+  }, [close])
+  return (
+    <>
+      <div className={`scrim ${closing ? 'closing' : ''}`} onClick={close} />
+      <div ref={sheetEl} tabIndex={-1} className={`sheet ${closing ? 'closing' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
+        <div className="sheet-grip" />
+        <div className="sheet-head">
+          <h3>{title}</h3>
+          {action ?? <button className="link" onClick={close}>Fermer</button>}
+        </div>
+        {children}
+      </div>
+    </>
+  )
+}
+
+export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+
+/* ── Sélecteur segmenté : la pastille glisse vers le choix ── */
+export function Seg({ children, label, style }: { children: ReactNode; label: string; style?: CSSProperties }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const place = () => {
+      const on = el.querySelector<HTMLElement>('button[aria-pressed="true"]')
+      el.style.setProperty('--x', `${on ? on.offsetLeft : 0}px`)
+      el.style.setProperty('--w', `${on ? on.offsetWidth : 0}px`)
+      el.classList.toggle('has-pill', !!on)
+    }
+    place()
+    if (!el.dataset.ready) requestAnimationFrame(() => { el.dataset.ready = '1' })
+    const ro = new ResizeObserver(place)
+    ro.observe(el)
+    return () => ro.disconnect()
+  })
+  return <div ref={ref} className="seg" role="group" aria-label={label} style={style}>{children}</div>
+}
+
+/** Fait apparaître une liste en cascade : à mettre en style sur chaque élément. */
+export const stagger = (i: number): CSSProperties => ({ ['--i' as string]: Math.min(i, 14) })
+
+/* ── Le grand chiffre néon ─────────────────── */
+/** Grésille à l'ouverture et à chaque changement ; les chiffres roulent. */
+export function Neon({ cents }: { cents: number }) {
+  const { sign, int, dec } = splitEur(cents)
+  const ref = useRef<HTMLDivElement>(null)
+  const first = useRef(true)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    if (!first.current) {
+      el.classList.remove('flicker')
+      void el.offsetWidth
+    }
+    first.current = false
+    el.classList.add('flicker')
+  }, [cents])
+  return (
+    <div ref={ref} className={`neon ${cents < 0 ? 'over' : ''}`} role="text" aria-label={`${sign}${int},${dec} euros`}>
+      <span>{sign}</span>
+      <Odo text={int} />
+      <span className="dec">,<Odo text={dec} /></span>
+      <span className="cur">€</span>
+    </div>
+  )
+}
+
+/* ── Champ montant (clavier décimal du téléphone) ── */
+export function MoneyInput({ value, onChange, placeholder = '0', label }: { value: string; onChange: (s: string) => void; placeholder?: string; label?: string }) {
+  return (
+    <input
+      className="input num"
+      inputMode="decimal"
+      aria-label={label}
+      placeholder={placeholder}
+      value={value}
+      onChange={(e) => onChange(e.target.value.replace(/[^0-9.,]/g, ''))}
+    />
+  )
+}
+
+/* ── Icônes (traits simples) ───────────────── */
+const P = { fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const }
+export const Icon = {
+  home: <svg viewBox="0 0 24 24" {...P}><path d="M4 11l8-6 8 6v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z" /></svg>,
+  list: <svg viewBox="0 0 24 24" {...P}><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" /></svg>,
+  plus: <svg viewBox="0 0 24 24" {...P} strokeWidth={2.4}><path d="M12 5v14M5 12h14" /></svg>,
+  jar: <svg viewBox="0 0 24 24" {...P}><path d="M8 3h8M9 3v3l-3 3v10a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V9l-3-3V3" /><path d="M6 13h12" /></svg>,
+  people: <svg viewBox="0 0 24 24" {...P}><circle cx="9" cy="8" r="3" /><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6" /><path d="M16 5a3 3 0 0 1 0 6M18 14c2 .8 3 3 3 6" /></svg>,
+  chart: <svg viewBox="0 0 24 24" {...P}><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>,
+  upload: <svg viewBox="0 0 24 24" {...P}><path d="M12 3v12M7 8l5-5 5 5M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" /></svg>,
+  gear: <svg viewBox="0 0 24 24" {...P}><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></svg>,
+}
+
+export const catColor = (hue?: number) => (hue == null ? 'var(--faint)' : `hsl(${hue} 95% 64%)`)

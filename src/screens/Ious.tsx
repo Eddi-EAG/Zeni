@@ -1,0 +1,119 @@
+import { useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db, type Iou } from '../db'
+import { dayLabel, todayISO } from '../lib/dates'
+import { eur, parseAmount } from '../lib/money'
+import { sum } from '../lib/budget'
+import { MoneyInput, Sheet, toast, Seg, stagger, useCloseRef, reducedMotion } from '../ui/kit'
+import { Odo } from '../ui/Odo'
+import { buzz } from '../lib/fx'
+
+export function Ious({ today }: { today: string }) {
+  const ious = useLiveQuery(() => db.ious.toArray(), []) ?? []
+  const [adding, setAdding] = useState(false)
+  const [showSettled, setShowSettled] = useState(false)
+  const [leaving, setLeaving] = useState<number | null>(null)
+  const open = ious.filter((i) => !i.settled)
+  const owedToMe = sum(open.filter((i) => i.direction === 'me').map((i) => i.amount))
+  const iOwe = sum(open.filter((i) => i.direction === 'them').map((i) => i.amount))
+
+  // regroupé par personne
+  const people = new Map<string, Iou[]>()
+  for (const i of open) people.set(i.person, [...(people.get(i.person) ?? []), i])
+
+  async function settle(i: Iou) {
+    if (leaving != null) return
+    // la ligne s'envole, puis l'avance passe en soldée
+    setLeaving(i.id!)
+    buzz([12, 50, 12])
+    await new Promise((r) => setTimeout(r, reducedMotion() ? 0 : 420))
+    setLeaving(null)
+    await db.ious.update(i.id!, { settled: true })
+    toast(i.direction === 'me' ? `${i.person} t’a remboursé. Ça ne compte pas comme un revenu.` : `Remboursé à ${i.person}.`)
+  }
+
+  return (
+    <>
+      <header className="top">
+        <h1>Avances</h1>
+        <button className="btn small ghost" onClick={() => setAdding(true)}>Ajouter</button>
+      </header>
+      <div className="pair st" style={{ marginTop: 0 }}>
+        <div><div className="k">On te doit</div><div className="v owed" aria-label={eur(owedToMe)}><Odo text={eur(owedToMe)} /></div></div>
+        <div><div className="k">Tu dois</div><div className="v" aria-label={eur(iOwe)}><Odo text={eur(iOwe)} /></div></div>
+      </div>
+      <p className="muted st" style={{ marginTop: 'var(--s4)', fontSize: 14, ...stagger(1) }}>
+        Quand tu payes pour quelqu’un, choisis « J’ai avancé » en ajoutant la dépense : seule ta part compte dans ton budget.
+      </p>
+
+      {open.length === 0 && <div className="empty st" style={stagger(2)}>Personne ne te doit rien, et tu ne dois rien à personne.</div>}
+      {(() => { let n = 2; return [...people.entries()].map(([person, list]) => {
+        const net = sum(list.map((i) => (i.direction === 'me' ? i.amount : -i.amount)))
+        return (
+          <section key={person}>
+            <div className="day-head st" style={stagger(n++)}><span style={{ color: 'var(--text)', fontWeight: 700 }}>{person}</span>
+              <span className="num" style={{ color: net >= 0 ? 'var(--amber)' : 'var(--text)' }}>{net >= 0 ? `te doit ${eur(net)}` : `tu lui dois ${eur(-net)}`}</span>
+            </div>
+            <ul className="list">
+              {list.map((i) => (
+                <li key={i.id} className={`row st ${leaving === i.id ? 'row-out' : ''}`} style={stagger(n++)}>
+                  <span className="main">
+                    <span className="title" style={{ display: 'block' }}>{i.note || (i.direction === 'me' ? 'Avance' : 'Il/elle a payé')}</span>
+                    <span className="meta">{dayLabel(i.date, today)} · {i.direction === 'me' ? 'te doit' : 'tu dois'} <span className="num">{eur(i.amount)}</span></span>
+                  </span>
+                  <button className={`btn small ghost ${leaving === i.id ? 'done-pop' : ''}`} onClick={() => settle(i)}>{leaving === i.id ? '✓ ' : ''}{i.direction === 'me' ? 'Remboursé' : 'J’ai remboursé'}</button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )
+      }) })()}
+
+      {ious.some((i) => i.settled) && (
+        <p style={{ marginTop: 'var(--s5)' }}><button className="link" onClick={() => setShowSettled(!showSettled)}>{showSettled ? 'Masquer' : 'Voir'} les avances soldées</button></p>
+      )}
+      {showSettled && (
+        <ul className="list">
+          {ious.filter((i) => i.settled).map((i) => (
+            <li key={i.id} className="row st">
+              <span className="main"><span className="title faint" style={{ display: 'block' }}>{i.person} · {i.note ?? ''}</span><span className="meta">{dayLabel(i.date, today)}</span></span>
+              <span className="amt tr">{eur(i.amount)}</span>
+              <button className="link" onClick={() => db.ious.update(i.id!, { settled: false })}>Rouvrir</button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {adding && <IouEditor onClose={() => setAdding(false)} />}
+    </>
+  )
+}
+
+function IouEditor({ onClose }: { onClose: () => void }) {
+  const closeRef = useCloseRef()
+  const close = () => (closeRef.current ?? onClose)()
+  const [person, setPerson] = useState('')
+  const [direction, setDirection] = useState<'me' | 'them'>('me')
+  const [amount, setAmount] = useState('')
+  const [note, setNote] = useState('')
+  const cents = parseAmount(amount)
+  async function save() {
+    await db.ious.add({ person: person.trim(), direction, amount: cents, date: todayISO(), note: note.trim() || undefined, settled: false })
+    close()
+  }
+  return (
+    <Sheet title="Nouvelle avance" onClose={onClose} closeRef={closeRef}>
+      <p className="muted" style={{ fontSize: 14 }}>Pour un prêt d’argent sans dépense liée (ex. tu as viré 50 € à un pote). Ça ne touche pas ton budget.</p>
+      <Seg label="Choix" style={{ marginBottom: 'var(--s4)' }}>
+        <button aria-pressed={direction === 'me'} onClick={() => setDirection('me')}>On me doit</button>
+        <button aria-pressed={direction === 'them'} onClick={() => setDirection('them')}>Je dois</button>
+      </Seg>
+      <div className="grid2">
+        <label className="field"><span>Qui</span><input className="input" value={person} onChange={(e) => setPerson(e.target.value)} placeholder="Prénom" /></label>
+        <label className="field"><span>Montant</span><MoneyInput value={amount} onChange={setAmount} /></label>
+      </div>
+      <label className="field"><span>Note</span><input className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optionnel" /></label>
+      <button className="btn amber block" disabled={!person.trim() || cents <= 0} onClick={save}>Ajouter</button>
+    </Sheet>
+  )
+}

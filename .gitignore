@@ -1,0 +1,30 @@
+node_modules/
+dist/
+dev-dist/
+.vite/
+coverage/
+# Données perso : ne jamais publier
+*.csv
+*.xlsx
+*.xls
+*.ofx
+*.qif
+*.pdf
+zeni-*.json
+backup*/
+exports/
+releves/
+private/
+.env
+.env.*
+
+# Clés de signature Android : jamais dans le dépôt
+*.p12
+*.jks
+*.keystore
+zeni-cles/
+
+# Notes perso et fichiers locaux
+PLAN.md
+.claude/
+*.tsbuildinfo

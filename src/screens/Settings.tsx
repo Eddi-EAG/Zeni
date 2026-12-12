@@ -1,0 +1,194 @@
+import { useEffect, useRef, useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db, exportAll, getKV, importAll, setKV, wipeAll, type AccountKind } from '../db'
+import { eur, parseAmount, toInput } from '../lib/money'
+import { sum } from '../lib/budget'
+import { todayISO } from '../lib/dates'
+import { MoneyInput, catColor, toast } from '../ui/kit'
+import { askNotificationPermission, getReminder, isNative, saveReminder, type ReminderPrefs } from '../lib/native'
+
+const KIND_LABEL: Record<AccountKind, string> = { courant: 'Courant', epargne: 'Épargne', invest: 'Investissement', especes: 'Espèces' }
+
+/** Champ texte/montant qui enregistre quand on quitte le champ. */
+function useDraft<T>(value: T) {
+  const [v, setV] = useState(value)
+  useEffect(() => setV(value), [value])
+  return [v, setV] as const
+}
+
+function AccountRow({ id, name, kind, isDefault }: { id: number; name: string; kind: AccountKind; isDefault: boolean }) {
+  const [n, setN] = useDraft(name)
+  async function remove() {
+    const used = await db.txs.filter((t) => t.accountId === id || t.toAccountId === id).count()
+    if (used) return toast(`Ce compte a ${used} opération(s) : il ne peut pas être supprimé.`, 'warn')
+    await db.accounts.delete(id)
+  }
+  return (
+    <li className="row">
+      <input className="input" value={n} aria-label="Nom du compte" onChange={(e) => setN(e.target.value)} onBlur={() => n.trim() && db.accounts.update(id, { name: n.trim() })} />
+      <select className="input" style={{ width: 130 }} value={kind} aria-label="Type" onChange={(e) => db.accounts.update(id, { kind: e.target.value as AccountKind })}>
+        {Object.entries(KIND_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+      </select>
+      <button className="link" aria-pressed={isDefault} style={{ color: isDefault ? 'var(--mint)' : 'var(--faint)' }} onClick={() => setKV('defaultAccountId', id)} title="Compte par défaut">★</button>
+      <button className="link" style={{ color: 'var(--pink)' }} aria-label="Supprimer" onClick={remove}>×</button>
+    </li>
+  )
+}
+
+function SourceRow({ id, name, estimate, rollover }: { id: number; name: string; estimate: number; rollover: boolean }) {
+  const [n, setN] = useDraft(name)
+  const [e, setE] = useDraft(toInput(estimate))
+  return (
+    <li className="row" style={{ flexWrap: 'wrap' }}>
+      <input className="input" style={{ flex: 2 }} value={n} aria-label="Nom" onChange={(ev) => setN(ev.target.value)} onBlur={() => n.trim() && db.sources.update(id, { name: n.trim() })} />
+      <span style={{ flex: 1 }} onBlur={() => db.sources.update(id, { estimate: parseAmount(e) })}><MoneyInput value={e} onChange={setE} label="Estimation" /></span>
+      <button className="link" style={{ color: 'var(--pink)' }} aria-label="Supprimer" onClick={async () => {
+        if (await db.txs.where('kind').equals('income').filter((t) => t.sourceId === id).count()) return toast('Cette source a déjà des revenus enregistrés.', 'warn')
+        db.sources.delete(id)
+      }}>×</button>
+      <label className="check" style={{ width: '100%', fontSize: 14 }}>
+        <input type="checkbox" checked={rollover} onChange={(ev) => db.sources.update(id, { rollover: ev.target.checked })} />
+        <span className="muted">Reçu après le 25 → compte pour le mois suivant (salaire)</span>
+      </label>
+    </li>
+  )
+}
+
+function ChargeRow({ id, name, amount }: { id: number; name: string; amount: number }) {
+  const [n, setN] = useDraft(name)
+  const [a, setA] = useDraft(toInput(amount))
+  return (
+    <li className="row">
+      <input className="input" style={{ flex: 2 }} value={n} aria-label="Charge" onChange={(e) => setN(e.target.value)} onBlur={() => n.trim() && db.charges.update(id, { name: n.trim() })} />
+      <span style={{ flex: 1 }} onBlur={() => db.charges.update(id, { amount: parseAmount(a) })}><MoneyInput value={a} onChange={setA} label="Montant" /></span>
+      <button className="link" style={{ color: 'var(--pink)' }} aria-label="Supprimer" onClick={() => db.charges.delete(id)}>×</button>
+    </li>
+  )
+}
+
+function CategoryRow({ id, name, hue, archived }: { id: number; name: string; hue: number; archived?: boolean }) {
+  const [n, setN] = useDraft(name)
+  return (
+    <li className="row" style={{ opacity: archived ? 0.5 : 1 }}>
+      <i className="dot" style={{ background: catColor(hue) }} />
+      <input className="input" value={n} aria-label="Catégorie" onChange={(e) => setN(e.target.value)} onBlur={() => n.trim() && db.categories.update(id, { name: n.trim() })} />
+      <button className="link" onClick={() => db.categories.update(id, { archived: !archived })}>{archived ? 'Réactiver' : 'Masquer'}</button>
+    </li>
+  )
+}
+
+/** Rappel du soir (appli Android uniquement). */
+function ReminderSection() {
+  const [p, setP] = useState<ReminderPrefs | null>(null)
+  useEffect(() => { getReminder().then(setP) }, [])
+  if (!p) return null
+  const time = `${String(p.hour).padStart(2, '0')}:${String(p.minute).padStart(2, '0')}`
+  async function update(next: ReminderPrefs) {
+    if (next.on && !(await askNotificationPermission())) {
+      toast('Autorise les notifications de Zeni dans les réglages Android.', 'warn')
+      return
+    }
+    setP(next)
+    await saveReminder(next)
+  }
+  return (
+    <>
+      <h2>Rappel du soir</h2>
+      <p className="muted" style={{ fontSize: 14 }}>Une notification si tu n’as rien noté de la journée. Rien n’est envoyé si tu as déjà ajouté une dépense.</p>
+      <label className="check">
+        <input type="checkbox" checked={p.on} onChange={(e) => update({ ...p, on: e.target.checked })} />
+        <span>Me le rappeler à</span>
+        <input className="input" type="time" value={time} style={{ maxWidth: 130 }} disabled={!p.on}
+          onChange={(e) => { const [h, m] = e.target.value.split(':').map(Number); if (!Number.isNaN(h)) update({ ...p, hour: h, minute: m || 0 }) }} />
+      </label>
+    </>
+  )
+}
+
+export function Settings({ onRestart, onImport }: { onRestart: () => void; onImport: () => void }) {
+  const accounts = useLiveQuery(() => db.accounts.toArray(), []) ?? []
+  const sources = useLiveQuery(() => db.sources.toArray(), []) ?? []
+  const charges = useLiveQuery(() => db.charges.toArray(), []) ?? []
+  const categories = useLiveQuery(() => db.categories.orderBy('order').toArray(), []) ?? []
+  const defaultId = useLiveQuery(() => getKV<number | null>('defaultAccountId', null), [])
+  const [persisted, setPersisted] = useState<boolean | null>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => { navigator.storage?.persisted?.().then(setPersisted) }, [])
+
+  async function doExport() {
+    const data = await exportAll()
+    const blob = new Blob([JSON.stringify(data)], { type: 'application/json' })
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(blob)
+    a.download = `zeni-${todayISO()}.json`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000)
+    await setKV('lastExport', Date.now())
+  }
+  async function doImport(f: File) {
+    try {
+      const json = JSON.parse(await f.text())
+      if (!confirm('Remplacer toutes les données de ce téléphone par celles du fichier ?')) return
+      await importAll(json)
+      toast('Sauvegarde restaurée.')
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Fichier illisible.', 'warn')
+    }
+  }
+
+  return (
+    <>
+      <header className="top"><h1>Réglages</h1></header>
+
+      <h2>Comptes</h2>
+      <p className="muted" style={{ fontSize: 14 }}>★ = compte proposé par défaut quand tu ajoutes une dépense.</p>
+      <ul className="list">{accounts.map((a) => <AccountRow key={a.id} id={a.id!} name={a.name} kind={a.kind} isDefault={defaultId === a.id} />)}</ul>
+      <button className="link" onClick={() => db.accounts.add({ name: 'Nouveau compte', kind: 'courant' })}>Ajouter un compte</button>
+
+      <h2>Revenus</h2>
+      <p className="muted" style={{ fontSize: 14 }}>Le montant sert d’estimation tant que tu n’as pas d’historique. Ensuite, un revenu pas encore reçu est compté avec le montant du mois précédent.</p>
+      <ul className="list">{sources.map((s) => <SourceRow key={s.id} id={s.id!} name={s.name} estimate={s.estimate} rollover={s.rollover} />)}</ul>
+      <button className="link" onClick={() => db.sources.add({ name: 'Autre revenu', estimate: 0, rollover: false })}>Ajouter une source</button>
+
+      <h2>Charges fixes <span className="num muted" style={{ fontWeight: 400 }}>{eur(sum(charges.map((c) => c.amount)))}/mois</span></h2>
+      <p className="muted" style={{ fontSize: 14 }}>Retirées du budget dès le début du mois. Ne les saisis pas en dépense.</p>
+      <ul className="list">{charges.map((c) => <ChargeRow key={c.id} id={c.id!} name={c.name} amount={c.amount} />)}</ul>
+      <button className="link" onClick={() => db.charges.add({ name: 'Nouvelle charge', amount: 0 })}>Ajouter une charge</button>
+
+      <h2>Catégories</h2>
+      <ul className="list">{categories.map((c) => <CategoryRow key={c.id} id={c.id!} name={c.name} hue={c.hue} archived={c.archived} />)}</ul>
+      <button className="link" onClick={() => db.categories.add({ name: 'Nouvelle catégorie', hue: Math.floor(Math.random() * 360), order: categories.length })}>Ajouter une catégorie</button>
+
+      {isNative() && <ReminderSection />}
+
+      <h2>Relevés bancaires</h2>
+      <p className="muted" style={{ fontSize: 14 }}>Importe le relevé PDF de Trade Republic : les dépenses sont classées toutes seules, et l’appli retient tes corrections.</p>
+      <button className="btn small" onClick={onImport}>Importer un relevé</button>
+
+      <h2>Tes données</h2>
+      <p className="muted" style={{ fontSize: 14 }}>
+        Tout reste sur ce téléphone.{' '}
+        {persisted === false && <>Le navigateur peut effacer les données s’il manque de place. <button className="link" onClick={async () => setPersisted(await navigator.storage.persist())}>Protéger les données</button></>}
+        {persisted === true && 'Stockage protégé : le navigateur ne les effacera pas tout seul.'}
+      </p>
+      <p className="muted" style={{ fontSize: 14 }}>La sauvegarde automatique dans ton Google Drive arrive à l’étape suivante. En attendant, exporte un fichier de temps en temps.</p>
+      <div className="inline" style={{ flexWrap: 'wrap' }}>
+        <button className="btn small" onClick={doExport}>Exporter un fichier</button>
+        <button className="btn small ghost" onClick={() => fileRef.current?.click()}>Restaurer un fichier</button>
+        <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) doImport(f) }} />
+      </div>
+
+      <h2>Recommencer</h2>
+      <div className="inline" style={{ flexWrap: 'wrap' }}>
+        <button className="btn small ghost" onClick={onRestart}>Relancer l’assistant</button>
+        <button className="btn small danger" onClick={async () => {
+          if (!confirm('Effacer toutes les données de Zeni sur ce téléphone ? C’est définitif (exporte un fichier avant).')) return
+          await wipeAll()
+          location.reload()
+        }}>Tout effacer</button>
+      </div>
+      <p className="faint" style={{ fontSize: 13, marginTop: 'var(--s6)' }}>Zeni ne donne pas de conseil financier : les propositions sont de simples calculs sur tes propres chiffres.</p>
+    </>
+  )
+}
