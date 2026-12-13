@@ -51,7 +51,7 @@ button { cursor: pointer; }
   max-width: 520px;
   margin: 0 auto;
   min-height: 100dvh;
-  padding: calc(env(safe-area-inset-top) + var(--s4)) var(--s4) calc(var(--nav-h) + env(safe-area-inset-bottom) + var(--s6));
+  padding: calc(var(--sat) + var(--s4)) var(--s4) calc(var(--nav-h) + env(safe-area-inset-bottom) + var(--s6));
 }
 
 /* ── En-tête d'écran ─────────────────────────── */
@@ -400,3 +400,12 @@ button.row:active { transform: scale(.985); background: rgb(30 24 56 / .6); }
 .report-idea b.num { font-size: 1em; }
 .drive-list { margin-top: var(--s3); }
 .update-card { border-color: color-mix(in srgb, var(--mint) 45%, transparent); background: color-mix(in srgb, var(--mint) 7%, transparent); } .update-card .go { color: var(--mint); }
+
+/* Bande sous la barre d'état (heure, batterie) : le contenu qui défile passe dessous au lieu de s'y mélanger.
+   Hauteur 0 sur ordinateur. Capacitor fournit --safe-area-inset-top si le WebView ne connaît pas env(). */
+:root { --sat: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px)); }
+body::before {
+  content: ''; position: fixed; top: 0; left: 0; right: 0; z-index: 25; pointer-events: none;
+  height: calc(var(--sat) * 1.5);
+  background: linear-gradient(to bottom, var(--ink) 66%, transparent);
+}

@@ -57,10 +57,32 @@ function loadGis() {
   return gisLoad
 }
 
+/** Appli Android : connexion par le système Google du téléphone (une page web de connexion y est interdite). */
+let nativeInit: Promise<void> | null = null
+async function connectNative(): Promise<string> {
+  const { SocialLogin } = await import('@capgo/capacitor-social-login')
+  nativeInit ??= SocialLogin.initialize({ google: { webClientId: GOOGLE_CLIENT_ID } }).catch((e) => { nativeInit = null; throw e })
+  await nativeInit
+  let res
+  try {
+    res = await SocialLogin.login({ provider: 'google', options: { scopes: [SCOPE], style: 'bottom', autoSelectEnabled: true } })
+  } catch (e) {
+    const msg = String((e as Error)?.message ?? e)
+    if (/cancel/i.test(msg)) throw new Error('Connexion Google annulée.')
+    throw new Error(`Connexion Google impossible (${msg.slice(0, 80)}).`)
+  }
+  const r = res.result as { accessToken?: { token?: string } | null }
+  const t = r.accessToken?.token
+  if (!t) throw new Error('Google n’a pas donné l’accès au Drive. Réessaie et accepte l’accès.')
+  token = { value: t, exp: Date.now() + 55 * 60_000 }
+  ls.set(LS.linked, '1'); changed()
+  return t
+}
+
 /** Demande un jeton. À appeler depuis un appui (sinon le navigateur bloque la fenêtre Google). */
 export async function connect(first = false): Promise<string> {
   if (valid()) return token!.value
-  if (isNative()) throw new Error('Dans l’appli Android, la connexion Google arrive à la prochaine mise à jour. En attendant, utilise l’appli web pour la sauvegarde.')
+  if (isNative()) return connectNative()
   await loadGis()
   return new Promise((res, rej) => {
     const client = window.google!.accounts.oauth2.initTokenClient({
@@ -80,7 +102,10 @@ export async function connect(first = false): Promise<string> {
 }
 
 export async function disconnect() {
-  if (token && window.google) window.google.accounts.oauth2.revoke(token.value)
+  if (isNative()) {
+    const { SocialLogin } = await import('@capgo/capacitor-social-login')
+    await SocialLogin.logout({ provider: 'google' }).catch(() => {})
+  } else if (token && window.google) window.google.accounts.oauth2.revoke(token.value)
   token = null
   ls.set(LS.linked, null); changed()
 }

@@ -108,7 +108,7 @@ export default function App() {
         </div>
       </nav>
       <button className={`link gear ${tab === 'settings' ? 'on' : ''}`} onClick={() => go('settings')} aria-label="Réglages"
-        style={{ position: 'fixed', top: 'calc(env(safe-area-inset-top) + 18px)', right: 'max(16px, calc(50% - 244px))', color: tab === 'settings' ? 'var(--text)' : 'var(--faint)', width: 28, height: 28, zIndex: 10 }}>
+        style={{ position: 'fixed', top: 'calc(var(--sat) + 18px)', right: 'max(16px, calc(50% - 244px))', color: tab === 'settings' ? 'var(--text)' : 'var(--faint)', width: 28, height: 28, zIndex: 26 }}>
         {Icon.gear}
       </button>
 
