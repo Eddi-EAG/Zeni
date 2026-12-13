@@ -399,3 +399,4 @@ button.row:active { transform: scale(.985); background: rgb(30 24 56 / .6); }
 @media (prefers-reduced-motion: reduce) { .bars li, .bars .bar::after { animation: none; } }
 .report-idea b.num { font-size: 1em; }
 .drive-list { margin-top: var(--s3); }
+.update-card { border-color: color-mix(in srgb, var(--mint) 45%, transparent); background: color-mix(in srgb, var(--mint) 7%, transparent); } .update-card .go { color: var(--mint); }
