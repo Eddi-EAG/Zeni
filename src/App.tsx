@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, ensureCategories, getKV, setKV } from './db'
+import { startAutoBackup } from './lib/drive'
 import { askNotificationPermission, isNative, onBackButton, scheduleReminders } from './lib/native'
 import { useToday } from './data'
 import { monthOf } from './lib/dates'
@@ -34,6 +35,7 @@ export default function App() {
   const openReport = (m: string) => { setReport(m); if (m < monthOf(today)) setKV('reportSeen', m) }
 
   useEffect(() => { ensureCategories() }, [])
+  useEffect(() => startAutoBackup(), [])
 
   // appli Android : rappel du soir reprogrammé dès qu'on note quelque chose aujourd'hui
   const notedToday = useLiveQuery(() => db.txs.where('date').equals(today).count(), [today])

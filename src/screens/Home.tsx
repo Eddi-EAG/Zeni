@@ -5,12 +5,13 @@ import { useBudget, useCategories, usePots, useSources } from '../data'
 import { addMonths, dayOf, monthLabel, monthOf } from '../lib/dates'
 import { eur, eur0 } from '../lib/money'
 import { fx } from '../lib/fx'
-import { Neon, stagger } from '../ui/kit'
+import { Neon, stagger, toast } from '../ui/kit'
 import { Odo } from '../ui/Odo'
 import { MarketChart } from '../ui/MarketChart'
 import { Ticker } from '../ui/Ticker'
 import type { AddPreset } from './AddSheet'
 import { TxRow } from './History'
+import { ago, backupNow, useDriveState } from '../lib/drive'
 
 export function Home({ today, onAdd, onReport }: { today: string; onAdd: (p?: AddPreset) => void; onReport: (month: string) => void }) {
   const month = monthOf(today)
@@ -23,6 +24,7 @@ export function Home({ today, onAdd, onReport }: { today: string; onAdd: (p?: Ad
   const accounts = useLiveQuery(() => db.accounts.toArray(), []) ?? []
   const sources = useSources() ?? []
   const pots = usePots() ?? []
+  const drive = useDriveState()
   const over = data ? data.result.todayLeft < 0 || data.result.monthLeft < 0 : false
   useEffect(() => { fx.emit({ type: 'mood', over }) }, [over])
 
@@ -56,6 +58,12 @@ export function Home({ today, onAdd, onReport }: { today: string; onAdd: (p?: Ad
         </div>
       </section>
 
+      {drive.linked && drive.dirty && (!drive.lastBackup || Date.now() - drive.lastBackup > 2 * 86400000) && (
+        <button className="report-card st" onClick={() => backupNow().then(() => toast('Sauvegardé dans ton Drive.'), (e) => toast(e instanceof Error ? e.message : 'Échec.', 'warn'))}>
+          <span><b>Sauvegarde Drive à faire</b>Dernière : {ago(drive.lastBackup)}. Touche pour sauvegarder.</span>
+          <span className="go" aria-hidden="true">↑</span>
+        </button>
+      )}
       {showReport && (
         <button className="report-card st" onClick={() => onReport(last)}>
           <span><b>Ton bilan de {monthLabel(last).split(' ')[0]} est prêt</b>Où est parti l’argent, tes abonnements, ton épargne.</span>

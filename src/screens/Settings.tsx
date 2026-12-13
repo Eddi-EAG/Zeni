@@ -5,6 +5,7 @@ import { eur, parseAmount, toInput } from '../lib/money'
 import { sum } from '../lib/budget'
 import { todayISO } from '../lib/dates'
 import { MoneyInput, catColor, toast } from '../ui/kit'
+import { ago, backupNow, connect, disconnect, listBackups, restore, useDriveState, type Backup } from '../lib/drive'
 import { askNotificationPermission, getReminder, isNative, saveReminder, type ReminderPrefs } from '../lib/native'
 
 const KIND_LABEL: Record<AccountKind, string> = { courant: 'Courant', epargne: 'Épargne', invest: 'Investissement', especes: 'Espèces' }
@@ -74,6 +75,57 @@ function CategoryRow({ id, name, hue, archived }: { id: number; name: string; hu
       <input className="input" value={n} aria-label="Catégorie" onChange={(e) => setN(e.target.value)} onBlur={() => n.trim() && db.categories.update(id, { name: n.trim() })} />
       <button className="link" onClick={() => db.categories.update(id, { archived: !archived })}>{archived ? 'Réactiver' : 'Masquer'}</button>
     </li>
+  )
+}
+
+/** Sauvegarde Google Drive. */
+function DriveSection() {
+  const st = useDriveState()
+  const [busy, setBusy] = useState<string | null>(null)
+  const [list, setList] = useState<Backup[] | null>(null)
+  const run = async (label: string, f: () => Promise<unknown>) => {
+    setBusy(label)
+    try { await f() } catch (e) { toast(e instanceof Error ? e.message : 'Échec.', 'warn') } finally { setBusy(null) }
+  }
+  return (
+    <>
+      <h2>Sauvegarde Google Drive</h2>
+      {!st.linked ? (
+        <>
+          <p className="muted" style={{ fontSize: 14 }}>Une copie de tes données dans un dossier caché de ton Drive, réservé à Zeni : invisible dans Drive, et Zeni ne voit rien d’autre. Une sauvegarde par jour, les 30 dernières gardées.</p>
+          <button className="btn small" disabled={!!busy} onClick={() => run('Connexion…', async () => { await connect(true); await backupNow(); toast('Drive connecté, première sauvegarde faite.') })}>{busy ?? 'Connecter Google Drive'}</button>
+        </>
+      ) : (
+        <>
+          <p className="muted" style={{ fontSize: 14 }}>
+            Dernière sauvegarde : <b>{ago(st.lastBackup)}</b>{st.dirty ? ' · des changements ne sont pas encore sauvegardés' : ''}.
+            Elle se fait toute seule après chaque modification tant que Google est connecté (environ 1 h après la connexion).
+          </p>
+          <div className="inline" style={{ flexWrap: 'wrap' }}>
+            <button className="btn small" disabled={!!busy} onClick={() => run('Sauvegarde…', async () => { await backupNow(); toast('Sauvegardé dans ton Drive.') })}>{busy === 'Sauvegarde…' ? busy : 'Sauvegarder maintenant'}</button>
+            <button className="btn small ghost" disabled={!!busy} onClick={() => run('Liste…', async () => setList(await listBackups()))}>Restaurer…</button>
+            <button className="btn small ghost" disabled={!!busy} onClick={() => run('…', disconnect)}>Déconnecter</button>
+          </div>
+          {list && (
+            <ul className="list drive-list">
+              {list.length === 0 && <li className="empty">Aucune sauvegarde dans ton Drive.</li>}
+              {list.map((b, i) => (
+                <li key={b.id} className="row st" style={{ ['--i' as string]: i }}>
+                  <span className="main">
+                    <span className="title" style={{ display: 'block' }}>{new Date(b.modifiedTime).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</span>
+                    <span className="meta">{Math.max(1, Math.round(b.size / 1024))} Ko</span>
+                  </span>
+                  <button className="btn small ghost" disabled={!!busy} onClick={() => {
+                    if (!confirm('Remplacer toutes les données de cet appareil par cette sauvegarde ?')) return
+                    run('Restauration…', async () => { await restore(b); setList(null); toast('Sauvegarde restaurée.') })
+                  }}>Restaurer</button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </>
   )
 }
 
@@ -166,13 +218,14 @@ export function Settings({ onRestart, onImport }: { onRestart: () => void; onImp
       <p className="muted" style={{ fontSize: 14 }}>Importe le relevé PDF de Trade Republic : les dépenses sont classées toutes seules, et l’appli retient tes corrections.</p>
       <button className="btn small" onClick={onImport}>Importer un relevé</button>
 
+      <DriveSection />
+
       <h2>Tes données</h2>
       <p className="muted" style={{ fontSize: 14 }}>
         Tout reste sur ce téléphone.{' '}
         {persisted === false && <>Le navigateur peut effacer les données s’il manque de place. <button className="link" onClick={async () => setPersisted(await navigator.storage.persist())}>Protéger les données</button></>}
         {persisted === true && 'Stockage protégé : le navigateur ne les effacera pas tout seul.'}
       </p>
-      <p className="muted" style={{ fontSize: 14 }}>La sauvegarde automatique dans ton Google Drive arrive à l’étape suivante. En attendant, exporte un fichier de temps en temps.</p>
       <div className="inline" style={{ flexWrap: 'wrap' }}>
         <button className="btn small" onClick={doExport}>Exporter un fichier</button>
         <button className="btn small ghost" onClick={() => fileRef.current?.click()}>Restaurer un fichier</button>
