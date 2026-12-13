@@ -18,7 +18,7 @@ export interface Tx {
   /** Mois budgétaire (peut différer du mois de la date pour un salaire). */
   month: string
   amount: number
-  /** Part qui compte dans mon budget (dépenses). Négatif = remboursement reçu. */
+  /** Montant. Épargne négative = retrait d'épargne (revient dans le budget du mois). */
   share: number
   categoryId?: number
   accountId?: number

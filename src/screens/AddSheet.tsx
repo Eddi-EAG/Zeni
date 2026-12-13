@@ -7,7 +7,8 @@ import { incomeMonthFor } from '../lib/budget'
 import { MoneyInput, Sheet, catColor, toast, Seg, stagger, useCloseRef } from '../ui/kit'
 import { buzz, fx } from '../lib/fx'
 
-export type AddPreset = Partial<Tx> & { kind?: TxKind }
+/** withdraw : ouvre l'épargne en mode « Retirer ». */
+export type AddPreset = Partial<Tx> & { kind?: TxKind; withdraw?: boolean }
 
 const KINDS: { k: TxKind; label: string }[] = [
   { k: 'expense', label: 'Dépense' },
@@ -31,6 +32,8 @@ export function AddSheet({ preset, onClose }: { preset?: AddPreset; onClose: () 
   const [amt, setAmt] = useState(toInput(Math.abs(preset?.amount ?? 0)))
   /** Dépense négative : de l'argent rendu (commerçant, pote…). */
   const [refund, setRefund] = useState((preset?.amount ?? 0) < 0)
+  /** Épargne : retrait (l'argent revient sur le compte et dans le budget du mois). */
+  const [withdraw, setWithdraw] = useState(preset?.withdraw ?? (preset?.kind === 'saving' && (preset?.amount ?? 0) < 0))
   const [date, setDate] = useState(preset?.date ?? todayISO())
   const [categoryId, setCategoryId] = useState(preset?.categoryId)
   const [accountId, setAccountId] = useState(preset?.accountId)
@@ -109,6 +112,7 @@ export function AddSheet({ preset, onClose }: { preset?: AddPreset; onClose: () 
     } else if (kind === 'saving') {
       base.potId = potId
       base.accountId = accountId
+      if (withdraw) base.amount = -cents
     } else {
       base.accountId = accountId
       base.toAccountId = toAccountId
@@ -134,6 +138,7 @@ export function AddSheet({ preset, onClose }: { preset?: AddPreset; onClose: () 
 
     buzz(kind === 'expense' ? 18 : [10, 40, 10])
     if (kind === 'expense' && !refund) { fx.emit({ type: 'spend', amount: cents }); await alertIfOver(date) }
+    else if (kind === 'saving' && withdraw && !editing) toast(`Retiré de ${pots.find((p) => p.id === potId)?.name ?? 'l’épargne'}. +${eur(cents)} dans ton budget du mois.`)
     else toast(editing ? 'Modifié.' : kind === 'income' ? 'Revenu ajouté, budget recalculé.' : 'Ajouté.')
     close()
   }
@@ -217,6 +222,12 @@ export function AddSheet({ preset, onClose }: { preset?: AddPreset; onClose: () 
         </>
       )}
 
+      {kind === 'saving' && pots.length > 0 && (
+        <Seg label="Sens" style={{ marginBottom: 'var(--s4)' }}>
+          <button aria-pressed={!withdraw} onClick={() => setWithdraw(false)}>Verser</button>
+          <button aria-pressed={withdraw} onClick={() => setWithdraw(true)}>Retirer</button>
+        </Seg>
+      )}
       {kind === 'saving' && (
         <div className="chips" role="group" aria-label="Pot" style={{ marginBottom: 'var(--s4)' }}>
           {pots.length === 0 && <p className="muted">Crée d’abord un pot dans l’onglet Épargne.</p>}
@@ -228,7 +239,7 @@ export function AddSheet({ preset, onClose }: { preset?: AddPreset; onClose: () 
 
       {!(kind === 'expense' && advance === 'got') && (
         <div className={kind === 'transfer' ? 'grid2' : ''}>
-          <label className="field"><span>{kind === 'transfer' ? 'De' : kind === 'income' ? 'Arrivé sur' : 'Compte'}</span>
+          <label className="field"><span>{kind === 'transfer' ? 'De' : kind === 'income' ? 'Arrivé sur' : kind === 'saving' && withdraw ? 'Revenu sur' : 'Compte'}</span>
             <select className="input" value={accountId ?? ''} onChange={(e) => setAccountId(Number(e.target.value))}>
               {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
             </select>
@@ -244,6 +255,9 @@ export function AddSheet({ preset, onClose }: { preset?: AddPreset; onClose: () 
         </div>
       )}
       {kind === 'transfer' && <p className="muted">Un virement entre tes comptes ne compte pas comme une dépense.</p>}
+      {kind === 'saving' && withdraw && (
+        <p className="muted">L’argent sort du pot et revient sur ce compte : il s’ajoute à ton budget du mois{cents > 0 ? <> (<span className="num">+{eur(cents)}</span>)</> : ''}. Ton épargne prévue reste la même.</p>
+      )}
 
       <div className="grid2">
         <label className="field"><span>Date</span>

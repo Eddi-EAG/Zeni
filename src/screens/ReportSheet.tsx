@@ -72,6 +72,7 @@ export function ReportSheet({ month, today, onClose }: { month: string; today: s
         <div><span>Revenus</span><span className="num">{eur(r.income)}</span></div>
         <div><span>Charges fixes</span><span className="num">−{eur(r.charges)}</span></div>
         <div><span>Épargne prévue</span><span className="num">−{eur(r.savings)}</span></div>
+        {r.fromSavings > 0 && <div><span>Repris de l’épargne</span><span className="num">+{eur(r.fromSavings)}</span></div>}
         <div className="sum"><span>Budget libre</span><span className="num">{eur(r.free)}</span></div>
         <div><span>Dépensé (net)</span><span className="num">−{eur(spentNet)}</span></div>
         <div className="sum"><span>{over ? 'Dépassement' : 'Marge'}</span><span className={`num ${over ? 'neg' : 'pos'}`}>{eur(r.monthLeft)}</span></div>
@@ -123,7 +124,8 @@ export function ReportSheet({ month, today, onClose }: { month: string; today: s
                 <span>{p.name}<small className="muted"> · prévu {eur(p.monthly)}</small></span>
                 <span className="num" style={{ color: saved(p) >= p.monthly && p.monthly > 0 ? 'var(--mint)' : undefined }}>{eur(saved(p))}</span></li>
             ))}
-            <li className="report-line sum"><span>Total versé</span><span className="num">{eur(savedTotal)}</span></li>
+            {r.fromSavings > 0 && <li className="report-line"><span className="muted">dont repris ce mois</span><span className="num muted">−{eur(r.fromSavings)}</span></li>}
+            <li className="report-line sum"><span>Total versé (net)</span><span className="num">{eur(savedTotal)}</span></li>
           </ul>
         )}
       </section>

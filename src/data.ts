@@ -23,6 +23,7 @@ export async function loadBudget(month: string, today: string) {
     incomes,
     charges: sum(charges.map((c) => c.amount)),
     savings: sum(pots.map((p) => p.monthly)),
+    fromSavings: -sum(monthTxs.filter((t) => t.kind === 'saving' && t.amount < 0).map((t) => t.amount)),
     expenses: monthTxs.filter((t) => t.kind === 'expense').map((t) => ({ date: t.date, share: t.share })),
   })
   return { result, monthTxs, sources, pots }

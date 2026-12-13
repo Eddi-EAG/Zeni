@@ -29,7 +29,8 @@ export function Savings({ today, onAdd }: { today: string; onAdd: (p: AddPreset)
   const [edit, setEdit] = useState<Partial<Pot> | null>(null)
 
   const planned = sum(pots.map((p) => p.monthly))
-  const done = sum(savedThisMonth.map((t) => t.amount))
+  const done = sum(savedThisMonth.filter((t) => t.amount > 0).map((t) => t.amount))
+  const taken = -sum(savedThisMonth.filter((t) => t.amount < 0).map((t) => t.amount))
   const total = sum([...balances.values()])
 
   return (
@@ -43,6 +44,7 @@ export function Savings({ today, onAdd }: { today: string; onAdd: (p: AddPreset)
         <div><span>Total épargné</span><span className="num savings-total" aria-label={eur(total)}><Odo text={eur(total)} /></span></div>
         <div><span className="muted">Prévu ce mois (déjà retiré du budget)</span><span className="num muted">{eur(planned)}</span></div>
         <div><span className="muted">Versé ce mois</span><span className="num muted" aria-label={eur(done)}><Odo text={eur(done)} /></span></div>
+        {taken > 0 && <div><span className="muted">Repris ce mois (ajouté au budget)</span><span className="num muted">−{eur(taken)}</span></div>}
       </div>
       {planned > done && <p className="muted st" style={{ marginTop: 'var(--s3)', ...stagger(1) }}>Il reste <span className="num">{eur(planned - done)}</span> à virer vers tes pots ce mois-ci.</p>}
 
@@ -75,7 +77,10 @@ export function Savings({ today, onAdd }: { today: string; onAdd: (p: AddPreset)
                   ) : null}
                   <div className="inline" style={{ justifyContent: 'space-between', marginTop: 'var(--s3)' }}>
                     <span className="muted" style={{ fontSize: 14 }}>{eur(p.monthly)} par mois</span>
-                    <button className="btn cyan small" onClick={() => onAdd({ kind: 'saving', potId: p.id, amount: p.monthly, accountId: undefined })}>Verser</button>
+                    <span className="inline">
+                      {bal > 0 && <button className="btn ghost small" onClick={() => onAdd({ kind: 'saving', potId: p.id, withdraw: true, accountId: undefined })}>Retirer</button>}
+                      <button className="btn cyan small" onClick={() => onAdd({ kind: 'saving', potId: p.id, amount: p.monthly, accountId: undefined })}>Verser</button>
+                    </span>
                   </div>
                 </div>
               )

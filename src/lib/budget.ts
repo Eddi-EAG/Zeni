@@ -12,6 +12,8 @@ export interface BudgetInput {
   incomes: IncomeIn[]
   charges: number
   savings: number
+  /** Argent repris dans l'épargne ce mois-ci : il revient dans le budget libre. */
+  fromSavings?: number
   /** Dépenses du mois, part perso uniquement. */
   expenses: ExpenseIn[]
 }
@@ -27,6 +29,7 @@ export interface BudgetResult {
   pending: number
   charges: number
   savings: number
+  fromSavings: number
   free: number
   spent: number
   spentToday: number
@@ -57,7 +60,8 @@ export function computeBudget(i: BudgetInput): BudgetResult {
   })
   const income = sum(incomeLines.map((l) => l.amount))
   const pending = sum(incomeLines.filter((l) => l.status !== 'received').map((l) => l.amount))
-  const free = income - i.charges - i.savings
+  const fromSavings = i.fromSavings ?? 0
+  const free = income - i.charges - i.savings + fromSavings
 
   const dim = daysInMonth(i.month)
   const tm = monthOf(i.today)
@@ -94,7 +98,7 @@ export function computeBudget(i: BudgetInput): BudgetResult {
   }
 
   return {
-    incomeLines, income, pending, charges: i.charges, savings: i.savings, free, spent, spentToday,
+    incomeLines, income, pending, charges: i.charges, savings: i.savings, fromSavings, free, spent, spentToday,
     daysInMonth: dim, daysLeft, daily, todayLeft, weekLeft, monthLeft: free - spent, tomorrowDaily,
     baseline: floor(free / dim), days,
   }

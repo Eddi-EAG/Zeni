@@ -32,6 +32,7 @@ export function TxRow({ tx, categories, accounts, sources, pots, today, onOpen, 
     title ||= pots.find((p) => p.id === tx.potId)?.name ?? 'Épargne'
     meta = `Épargne · ${acc(tx.accountId)}`
     cls = 'sav'; sign = '→'; color = 'var(--cyan)'
+    if (tx.amount < 0) { meta = `Retrait d’épargne · vers ${acc(tx.accountId)}`; cls = 'in'; sign = '+' }
   } else {
     title ||= `${acc(tx.accountId)} → ${acc(tx.toAccountId)}`
     meta = 'Virement interne'

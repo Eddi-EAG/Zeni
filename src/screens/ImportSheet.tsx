@@ -30,6 +30,8 @@ interface Line {
 const KIND_LABEL: Record<ImportKind, string> = {
   expense: 'Dépense', refund: 'Remboursement', settle: 'Rembourse une avance', 'transfer-in': 'Virement reçu', 'transfer-out': 'Virement envoyé', saving: 'Épargne', skip: 'Ignorée',
 }
+/** Une ligne d'épargne qui arrive sur le compte = un retrait du pot. */
+const kindLabel = (k: ImportKind, amount: number) => (k === 'saving' && amount > 0 ? 'Retrait d’épargne' : KIND_LABEL[k])
 
 export function ImportSheet({ onClose }: { onClose: () => void }) {
   const closeRef = useCloseRef()
@@ -113,7 +115,8 @@ export function ImportSheet({ onClose }: { onClose: () => void }) {
       const base = { date: l.row.date, month: monthOf(l.row.date), label: l.label, importKey: l.key, createdAt: now, share: 0 }
       if (l.kind === 'expense') txs.push({ ...base, kind: 'expense', amount: a, share: a, categoryId: l.categoryId, accountId })
       else if (l.kind === 'refund') txs.push({ ...base, kind: 'expense', amount: -a, share: -a, categoryId: l.categoryId, accountId })
-      else if (l.kind === 'saving') txs.push({ ...base, kind: 'saving', amount: a, potId: l.potId, accountId })
+      // épargne : sortie du compte = versement ; arrivée sur le compte = retrait du pot
+      else if (l.kind === 'saving') txs.push({ ...base, kind: 'saving', amount: l.row.amount < 0 ? a : -a, potId: l.potId, accountId })
       else if (l.kind === 'transfer-in') txs.push({ ...base, kind: 'transfer', amount: a, accountId: l.otherId, toAccountId: accountId })
       else txs.push({ ...base, kind: 'transfer', amount: a, accountId, toAccountId: l.otherId })
     }
@@ -207,12 +210,12 @@ function ImportRow({ line: l, index, today, open, onToggle, onChange, onCreatePo
   const cat = categories.find((c) => c.id === l.categoryId)
   const off = l.dup === 'imported' || l.kind === 'skip' || l.dup === 'manual'
   const color = l.kind === 'expense' || l.kind === 'refund' ? (cat ? catColor(cat.hue) : 'var(--amber)') : l.kind === 'saving' ? 'var(--cyan)' : l.kind === 'settle' ? 'var(--mint)' : 'var(--faint)'
-  let meta = l.dup === 'imported' ? 'Déjà importée' : l.dup === 'manual' ? 'Déjà saisie à la main ? Ignorée' : KIND_LABEL[l.kind]
+  let meta = l.dup === 'imported' ? 'Déjà importée' : l.dup === 'manual' ? 'Déjà saisie à la main ? Ignorée' : kindLabel(l.kind, l.row.amount)
   if (!l.dup && (l.kind === 'expense' || l.kind === 'refund')) meta = cat ? (l.kind === 'refund' ? `Remboursement · ${cat.name}` : cat.name) : 'À classer'
   if (!l.dup && l.kind === 'saving') meta = pots.find((p) => p.id === l.potId)?.name ?? 'Choisis un pot'
   if (!l.dup && l.kind === 'settle') { const o = ious.find((x) => x.id === l.iouId); meta = o ? `Rembourse l’avance de ${o.person} (${eur(o.amount)})` : 'Choisis l’avance' }
   if (!l.dup && l.kind.startsWith('transfer')) meta = `${l.kind === 'transfer-in' ? 'Depuis' : 'Vers'} ${accounts.find((a) => a.id === l.otherId)?.name ?? '?'}`
-  const kinds: ImportKind[] = l.row.amount < 0 ? ['expense', 'saving', 'transfer-out', 'skip'] : ['refund', ...(ious.length || l.kind === 'settle' ? ['settle' as const] : []), 'transfer-in', 'skip']
+  const kinds: ImportKind[] = l.row.amount < 0 ? ['expense', 'saving', 'transfer-out', 'skip'] : ['refund', ...(ious.length || l.kind === 'settle' ? ['settle' as const] : []), 'transfer-in', 'saving', 'skip']
   const potName = suggestPot(l)
 
   return (
@@ -230,7 +233,7 @@ function ImportRow({ line: l, index, today, open, onToggle, onChange, onCreatePo
           <p className="muted" style={{ margin: '0 0 var(--s3)' }}>{l.why}. Libellé du relevé : « {l.row.desc} »</p>
           <div className="chips" role="group" aria-label="Type">
             {kinds.map((k) => (
-              <button key={k} className="chip" aria-pressed={l.kind === k && l.dup !== 'manual'} onClick={() => onChange({ kind: k, dup: undefined })}>{KIND_LABEL[k]}</button>
+              <button key={k} className="chip" aria-pressed={l.kind === k && l.dup !== 'manual'} onClick={() => onChange({ kind: k, dup: undefined })}>{kindLabel(k, l.row.amount)}</button>
             ))}
           </div>
           {(l.kind === 'expense' || l.kind === 'refund') && (

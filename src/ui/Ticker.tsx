@@ -21,6 +21,7 @@ export function Ticker({ txs, categories, sources, pots }: { txs: Tx[]; categori
     if (t.kind === 'expense' && t.share < 0) return { k: 'up', text: `${t.label ?? 'Remboursement'} ▲ +${fmt(-t.share)}` }
     if (t.kind === 'expense') return { k: 'dn', text: `${t.label ?? categories.find((c) => c.id === t.categoryId)?.name ?? 'Dépense'} ▼ −${fmt(t.share)}` }
     if (t.kind === 'income') return { k: 'up', text: `${t.label ?? sources.find((s) => s.id === t.sourceId)?.name ?? 'Revenu'} ▲ +${fmt(t.amount)}` }
+    if (t.kind === 'saving' && t.amount < 0) return { k: 'up', text: `${pots.find((p) => p.id === t.potId)?.name ?? 'Épargne'} ◇ retrait +${fmt(-t.amount)}` }
     if (t.kind === 'saving') return { k: 'sv', text: `${pots.find((p) => p.id === t.potId)?.name ?? 'Épargne'} ◆ ${fmt(t.amount)}` }
     return { k: 'tr', text: `Virement ⇄ ${fmt(t.amount)}` }
   })

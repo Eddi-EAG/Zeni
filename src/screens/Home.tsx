@@ -116,6 +116,7 @@ export function Home({ today, onAdd, onReport }: { today: string; onAdd: (p?: Ad
         <div><span>Revenus{r.pending ? ' (dont prévus)' : ''}</span><span className="num">{eur(r.income)}</span></div>
         <div><span className="muted">Charges fixes</span><span className="num muted">−{eur(r.charges)}</span></div>
         <div><span style={{ color: 'var(--cyan)' }}>Épargne mise de côté</span><span className="num" style={{ color: 'var(--cyan)' }}>−{eur(r.savings)}</span></div>
+        {r.fromSavings > 0 && <div><span className="muted">Repris de l’épargne</span><span className="num muted">+{eur(r.fromSavings)}</span></div>}
         <div className="sum"><span>Budget libre</span><span className="num">{eur(r.free)}</span></div>
         <div><span className="muted">Déjà dépensé</span><span className="num muted">{eur(r.spent)}</span></div>
       </div>

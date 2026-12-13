@@ -18,6 +18,12 @@ const base: BudgetInput = {
 }
 
 describe('computeBudget', () => {
+  it('retrait d’épargne : l’argent repris revient dans le budget libre', () => {
+    const r = computeBudget({ ...base, fromSavings: 20000 })
+    expect(r.fromSavings).toBe(20000)
+    expect(r.free).toBe(200000 - 80000 - 7000 + 20000)
+  })
+
   it('épargne d’abord : revenus − charges − épargne = budget libre', () => {
     const r = computeBudget(base)
     expect(r.income).toBe(200000)
