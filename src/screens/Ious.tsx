@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, iouLeft, type Iou } from '../db'
 import { dayLabel, todayISO } from '../lib/dates'
-import { eur, parseAmount } from '../lib/money'
+import { eur, parseAmount, toInput } from '../lib/money'
 import { sum } from '../lib/budget'
 import { MoneyInput, Sheet, toast, Seg, stagger, useCloseRef, reducedMotion } from '../ui/kit'
 import { Odo } from '../ui/Odo'
@@ -13,6 +13,7 @@ export function Ious({ today }: { today: string }) {
   const [adding, setAdding] = useState(false)
   const [showSettled, setShowSettled] = useState(false)
   const [leaving, setLeaving] = useState<number | null>(null)
+  const [settling, setSettling] = useState<Iou | null>(null)
   const open = ious.filter((i) => !i.settled)
   const owedToMe = sum(open.filter((i) => i.direction === 'me').map(iouLeft))
   const iOwe = sum(open.filter((i) => i.direction === 'them').map(iouLeft))
@@ -28,15 +29,25 @@ export function Ious({ today }: { today: string }) {
     people.set(name, [...(people.get(name) ?? []), i])
   }
 
-  async function settle(i: Iou) {
+  /** amount : ce qui vient d'être remboursé (tout ce qui reste, ou une partie). */
+  async function settle(i: Iou, amount: number) {
     if (leaving != null) return
-    // la ligne s'envole, puis l'avance passe en soldée
-    setLeaving(i.id!)
-    buzz([12, 50, 12])
-    await new Promise((r) => setTimeout(r, reducedMotion() ? 0 : 420))
-    setLeaving(null)
-    await db.ious.update(i.id!, { settled: true, paid: i.amount })
-    toast(i.direction === 'me' ? `${i.person} t’a remboursé. Ça ne compte pas comme un revenu.` : `Remboursé à ${i.person}.`)
+    const before = { settled: i.settled, paid: i.paid }
+    const paid = Math.min(i.amount, (i.paid ?? 0) + amount)
+    const full = paid >= i.amount
+    if (full) {
+      // la ligne s'envole, puis l'avance passe en soldée
+      setLeaving(i.id!)
+      buzz([12, 50, 12])
+      await new Promise((r) => setTimeout(r, reducedMotion() ? 0 : 420))
+      setLeaving(null)
+    } else buzz(12)
+    await db.ious.update(i.id!, { settled: full, paid })
+    const left = i.amount - paid
+    const text = i.direction === 'me'
+      ? full ? `${i.person} t’a remboursé. Ça ne compte pas comme un revenu.` : `${i.person} t’a rendu ${eur(amount)}. Il reste ${eur(left)}.`
+      : full ? `Remboursé à ${i.person}.` : `Tu as rendu ${eur(amount)} à ${i.person}. Il reste ${eur(left)}.`
+    toast(text, 'ok', { label: 'Annuler', run: () => db.ious.update(i.id!, before) })
   }
 
   return (
@@ -68,7 +79,7 @@ export function Ious({ today }: { today: string }) {
                     <span className="title" style={{ display: 'block' }}>{i.note || (i.direction === 'me' ? 'Avance' : 'Il/elle a payé')}</span>
                     <span className="meta">{dayLabel(i.date, today)} · {i.direction === 'me' ? 'te doit' : 'tu dois'} <span className="num">{eur(iouLeft(i))}</span>{i.paid ? <> (sur {eur(i.amount)})</> : null}</span>
                   </span>
-                  <button className={`btn small ghost ${leaving === i.id ? 'done-pop' : ''}`} onClick={() => settle(i)}>{leaving === i.id ? '✓ ' : ''}{i.direction === 'me' ? 'Remboursé' : 'J’ai remboursé'}</button>
+                  <button className={`btn small ghost ${leaving === i.id ? 'done-pop' : ''}`} onClick={() => setSettling(i)}>{leaving === i.id ? '✓ ' : ''}{i.direction === 'me' ? 'Remboursé' : 'J’ai remboursé'}</button>
                 </li>
               ))}
             </ul>
@@ -96,6 +107,7 @@ export function Ious({ today }: { today: string }) {
       )}
 
       {adding && <IouEditor onClose={() => setAdding(false)} />}
+      {settling && <SettleSheet iou={settling} onClose={() => setSettling(null)} onSettle={(c) => settle(settling, c)} />}
     </>
   )
 }
@@ -129,6 +141,27 @@ function IouEditor({ onClose }: { onClose: () => void }) {
       </div>
       <label className="field"><span>Note</span><input className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optionnel" /></label>
       <button className="btn amber block" disabled={!person.trim() || cents <= 0} onClick={save}>Ajouter</button>
+    </Sheet>
+  )
+}
+
+/** Remboursement : tout ce qui reste (proposé) ou seulement une partie. */
+function SettleSheet({ iou, onClose, onSettle }: { iou: Iou; onClose: () => void; onSettle: (cents: number) => void }) {
+  const closeRef = useCloseRef()
+  const left = iouLeft(iou)
+  const [amount, setAmount] = useState(toInput(left))
+  const cents = parseAmount(amount)
+  const me = iou.direction === 'me'
+  const ok = cents > 0 && cents <= left
+  return (
+    <Sheet title={me ? `${iou.person} t’a remboursé` : `Tu rembourses ${iou.person}`} onClose={onClose} closeRef={closeRef}>
+      <p className="muted" style={{ fontSize: 14 }}>{me ? 'Combien t’a-t-on rendu ?' : 'Combien as-tu rendu ?'} Il reste <span className="num">{eur(left)}</span>{iou.note ? ` (${iou.note})` : ''}.</p>
+      <label className="field"><span>Montant</span><MoneyInput value={amount} onChange={setAmount} label="Montant remboursé" /></label>
+      {cents > 0 && cents < left && <p className="muted" style={{ fontSize: 14 }}>Remboursement partiel : il restera <span className="num">{eur(left - cents)}</span>.</p>}
+      <div className="sheet-foot">
+        <button className="btn amber block" disabled={!ok} onClick={() => { onSettle(cents); (closeRef.current ?? onClose)() }}>{cents >= left ? 'Tout est remboursé' : 'Valider'}</button>
+        {!ok && <p className="foot-hint">{cents > left ? `Au plus ${eur(left)}.` : 'Tape un montant.'}</p>}
+      </div>
     </Sheet>
   )
 }

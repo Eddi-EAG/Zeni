@@ -27,6 +27,7 @@ export function Home({ today, onAdd, onReport }: { today: string; onAdd: (p?: Ad
   const accounts = useLiveQuery(() => db.accounts.toArray(), []) ?? []
   const sources = useSources() ?? []
   const pots = usePots() ?? []
+  const charges = useLiveQuery(() => db.charges.toArray(), []) ?? []
   const drive = useDriveState()
   const update = useUpdate()
   const skin = useSkin()
@@ -37,9 +38,18 @@ export function Home({ today, onAdd, onReport }: { today: string; onAdd: (p?: Ad
   const r = data.result
   const latest = [...recent].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt).slice(0, 5)
   const pending = r.incomeLines.filter((l) => l.status !== 'received')
+  // charges dont le jour de prélèvement n'est pas encore passé ce mois-ci
+  const upcoming = charges.filter((c) => c.day && c.day > dayOf(today)).sort((a, b) => a.day! - b.day!)
+  const upcomingTotal = upcoming.reduce((s, c) => s + c.amount, 0)
+  const datedCharges = charges.some((c) => c.day)
   const sorted = [...recent].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt)
   const ratio = r.free > 0 ? r.spent / r.free : 1
-  const dayRatio = (r.daysInMonth - r.daysLeft + 1) / r.daysInMonth
+  // part du mois écoulée, comptée depuis le premier jour suivi
+  const tracked = r.daysInMonth - r.startDay + 1
+  const dayRatio = (r.daysInMonth - r.daysLeft + 1 - (r.startDay - 1)) / tracked
+  // après un dépassement aujourd'hui, le rythme qui compte est celui de demain
+  const fromTomorrow = r.todayLeft < 0 && r.daysLeft > 1
+  const pace = fromTomorrow ? r.tomorrowDaily : r.daily
 
   return (
     <>
@@ -90,11 +100,11 @@ export function Home({ today, onAdd, onReport }: { today: string; onAdd: (p?: Ad
       {(skin === 'neon' || skin === 'mosaique') && <Ticker txs={sorted.slice(0, 12)} categories={categories} sources={sources} pots={pots} />}
 
       {skin === 'neon' && <section className="chart" aria-label="Le mois en graphique">
-        <MarketChart data={{ free: r.free, baseline: r.baseline, days: r.days, today }} />
+        <MarketChart data={{ free: r.free, baseline: r.baseline, startDay: r.startDay, days: r.days, today }} />
         <div className="chart-legend">
           <span><i className="lg-line" />reste</span>
           <span><i className="lg-dash" />idéal</span>
-          <span className="num">{eur(r.daily > 0 ? r.daily : 0)}/j · {r.daysLeft} j restants</span>
+          <span className="num">{eur(pace > 0 ? pace : 0)}/j{fromTomorrow ? ' dès demain' : ` · ${r.daysLeft} j restants`}</span>
         </div>
       </section>}
 
@@ -106,7 +116,7 @@ export function Home({ today, onAdd, onReport }: { today: string; onAdd: (p?: Ad
       {r.free > 0 && r.todayLeft < 0 && r.daysLeft > 1 && (
         <div className="alert">À partir de demain : <span className="num">{eur(r.tomorrowDaily)}</span> par jour pour finir le mois. Ton épargne n’est pas touchée.</div>
       )}
-      {r.free > 0 && r.todayLeft >= 0 && ratio > dayRatio + 0.1 && r.monthLeft >= 0 && dayOf(today) >= 5 && (
+      {r.free > 0 && r.todayLeft >= 0 && ratio > dayRatio + 0.1 && r.monthLeft >= 0 && dayOf(today) - r.startDay >= 4 && (
         <div className="alert">Tu as utilisé {Math.round(ratio * 100)} % du budget du mois alors qu’on n’en est qu’à {Math.round(dayRatio * 100)} %.</div>
       )}
 
@@ -125,6 +135,11 @@ export function Home({ today, onAdd, onReport }: { today: string; onAdd: (p?: Ad
       <div className="panel totals st" style={stagger(3)}>
         <div><span>Revenus{r.pending ? ' (dont prévus)' : ''}</span><span className="num">{eur(r.income)}</span></div>
         <div><span className="muted">Charges fixes</span><span className="num muted">{r.charges ? '−' : ''}{eur(r.charges)}</span></div>
+        {datedCharges && (
+          <div className="sub-line"><span>{upcoming.length
+            ? <>dont à venir : {upcoming.slice(0, 3).map((c) => `${c.name} le ${c.day}`).join(', ')}{upcoming.length > 3 ? '…' : ''}</>
+            : 'toutes déjà prélevées ce mois-ci'}</span>{upcoming.length > 0 && <span className="num">{eur(upcomingTotal)}</span>}</div>
+        )}
         <div><span style={{ color: 'var(--cyan)' }}>Épargne mise de côté</span><span className="num" style={{ color: 'var(--cyan)' }}>−{eur(r.savings)}</span></div>
         {r.fromSavings > 0 && <div><span className="muted">Repris de l’épargne</span><span className="num muted">+{eur(r.fromSavings)}</span></div>}
         <div className="sum"><span>Budget libre</span><span className="num">{eur(r.free)}</span></div>

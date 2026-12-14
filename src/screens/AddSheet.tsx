@@ -5,7 +5,7 @@ import { fmtUnits, parseUnits } from '../lib/assets'
 import { addDays, monthLabel, monthOf, addMonths, todayISO } from '../lib/dates'
 import { eur, parseAmount, toInput } from '../lib/money'
 import { incomeMonthFor } from '../lib/budget'
-import { MoneyInput, Sheet, catColor, toast, Seg, stagger, useCloseRef } from '../ui/kit'
+import { MoneyInput, Sheet, catColor, toast, Seg, stagger, useCloseRef, type ToastAction } from '../ui/kit'
 import { buzz, fx } from '../lib/fx'
 
 /** withdraw : ouvre l'épargne en mode « Retirer ». */
@@ -56,8 +56,15 @@ export function AddSheet({ preset, onClose }: { preset?: AddPreset; onClose: () 
   useEffect(() => {
     if (accountId != null || !accounts.length) return
     // le compte par défaut a pu être supprimé : on retombe sur le premier
-    getKV<number | null>('defaultAccountId', null).then((id) => setAccountId(accounts.some((a) => a.id === id) ? id! : accounts[0].id))
+    getKV<number | null>('defaultAccountId', null).then((id) => setAccountId((cur) => cur ?? (accounts.some((a) => a.id === id) ? id! : accounts[0].id)))
   }, [accounts.length]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // revenu ouvert depuis « Reçu » : on propose le compte où il arrive d'habitude
+  useEffect(() => {
+    if (editing || preset?.sourceId == null) return
+    const acc = sources.find((s) => s.id === preset.sourceId)?.accountId
+    if (acc != null && accounts.some((a) => a.id === acc)) setAccountId(acc)
+  }, [sources.length, accounts.length]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // avance liée (édition)
   useEffect(() => {
@@ -143,6 +150,7 @@ export function AddSheet({ preset, onClose }: { preset?: AddPreset; onClose: () 
       base.toAccountId = toAccountId
     }
 
+    let newId: number | undefined
     await db.transaction('rw', db.txs, db.ious, async () => {
       // une avance déjà remboursée le reste quand on modifie la dépense
       const old = preset?.iouId ? await db.ious.get(preset.iouId) : undefined
@@ -161,13 +169,17 @@ export function AddSheet({ preset, onClose }: { preset?: AddPreset; onClose: () 
         })
       }
       if (editing) await db.txs.put({ ...base, id: preset!.id })
-      else await db.txs.add(base)
+      else newId = await db.txs.add(base)
     })
+    // nouvelle opération : « Annuler » dans le message la retire (avec son avance)
+    const undo: ToastAction | undefined = newId != null
+      ? { label: 'Annuler', run: async () => { await deleteTx({ ...base, id: newId }); toast('Saisie annulée.') } }
+      : undefined
 
     buzz(kind === 'expense' ? 18 : [10, 40, 10])
-    if (kind === 'expense' && !refund) { fx.emit({ type: 'spend', amount: cents }); await alertIfOver(date) }
-    else if (kind === 'saving' && withdraw && !editing) toast(`Retiré de ${pots.find((p) => p.id === potId)?.name ?? 'l’épargne'}. +${eur(cents)} dans ton budget du mois.`)
-    else toast(editing ? 'Modifié.' : kind === 'income' ? 'Revenu ajouté, budget recalculé.' : 'Ajouté.')
+    if (kind === 'expense' && !refund) { fx.emit({ type: 'spend', amount: cents }); await alertIfOver(date, undo) }
+    else if (kind === 'saving' && withdraw && !editing) toast(`Retiré de ${pots.find((p) => p.id === potId)?.name ?? 'l’épargne'}. +${eur(cents)} dans ton budget du mois.`, 'ok', undo)
+    else toast(editing ? 'Modifié.' : kind === 'income' ? 'Revenu ajouté, budget recalculé.' : 'Ajouté.', 'ok', undo)
     close()
   }
 
@@ -236,7 +248,10 @@ export function AddSheet({ preset, onClose }: { preset?: AddPreset; onClose: () 
         <>
           <div className="chips" role="group" aria-label="Source" style={{ marginBottom: 'var(--s4)' }}>
             {sources.map((s) => (
-              <button key={s.id} className="chip" aria-pressed={sourceId === s.id} onClick={() => { setSourceId(s.id); setMonth(undefined) }}>{s.name}</button>
+              <button key={s.id} className="chip" aria-pressed={sourceId === s.id} onClick={() => {
+                setSourceId(s.id); setMonth(undefined)
+                if (!editing && s.accountId != null && accounts.some((a) => a.id === s.accountId)) setAccountId(s.accountId)
+              }}>{s.name}</button>
             ))}
           </div>
           {sourceId != null && (
@@ -320,15 +335,15 @@ export function AddSheet({ preset, onClose }: { preset?: AddPreset; onClose: () 
 }
 
 /** Alerte dépassement, au moment de la saisie. */
-async function alertIfOver(date: string) {
+async function alertIfOver(date: string, undo?: ToastAction) {
   const today = todayISO()
   const { result: r } = await loadBudget(monthOf(date), today)
   if (r.monthLeft < 0) {
-    toast(`Budget du mois dépassé de ${eur(-r.monthLeft)}. L’épargne prévue n’est pas touchée.`, 'warn')
+    toast(`Budget du mois dépassé de ${eur(-r.monthLeft)}. L’épargne prévue n’est pas touchée.`, 'warn', undo)
   } else if (monthOf(date) === monthOf(today) && r.todayLeft < 0) {
     buzz([30, 60, 30])
-    toast(`Tu dépasses de ${eur(-r.todayLeft)} aujourd’hui.${r.daysLeft > 1 ? ` À partir de demain : ${eur(r.tomorrowDaily)} par jour.` : ''}`, 'warn')
+    toast(`Tu dépasses de ${eur(-r.todayLeft)} aujourd’hui.${r.daysLeft > 1 ? ` À partir de demain : ${eur(r.tomorrowDaily)} par jour.` : ''}`, 'warn', undo)
   } else if (monthOf(date) === monthOf(today)) {
-    toast(`Ajouté. Reste aujourd’hui : ${eur(r.todayLeft)}.`)
-  } else toast('Ajouté.')
+    toast(`Ajouté. Reste aujourd’hui : ${eur(r.todayLeft)}.`, 'ok', undo)
+  } else toast('Ajouté.', 'ok', undo)
 }

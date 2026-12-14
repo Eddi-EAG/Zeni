@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { db, ensureCategories, getKV, setKV, type AccountKind, type PotType } from '../db'
-import { daysInMonth, monthOf, todayISO } from '../lib/dates'
+import { daysInMonth, monthOf, parseDay, todayISO } from '../lib/dates'
 import { eur, parseAmount, toInput } from '../lib/money'
 import { incomeMonthFor, sum } from '../lib/budget'
 import { MoneyInput } from '../ui/kit'
 import { POT_TYPES } from './Savings'
 
 type Acc = { id?: number; name: string; kind: AccountKind; on: boolean }
-type Src = { id?: number; name: string; rollover: boolean; amount: string; received: boolean }
-type Chg = { id?: number; name: string; amount: string }
+/** acc : index du compte où il arrive (-1 = compte habituel). */
+type Src = { id?: number; name: string; rollover: boolean; amount: string; received: boolean; acc: number }
+type Chg = { id?: number; name: string; amount: string; day: string }
 type PotD = { id?: number; name: string; type: PotType; monthly: string; initial: string; target: string; on: boolean }
 
 const PRESET_ACCOUNTS: Acc[] = [
@@ -26,8 +27,8 @@ export function Onboarding({ onDone, onCancel }: { onDone: () => void; onCancel?
   const [accounts, setAccounts] = useState<Acc[]>(PRESET_ACCOUNTS)
   const [defaultIdx, setDefaultIdx] = useState(1)
   const [sources, setSources] = useState<Src[]>([
-    { name: 'Salaire', rollover: true, amount: '', received: false },
-    { name: 'CAF', rollover: false, amount: '', received: false },
+    { name: 'Salaire', rollover: true, amount: '', received: false, acc: 0 },
+    { name: 'CAF', rollover: false, amount: '', received: false, acc: -1 },
   ])
   const [charges, setCharges] = useState<Chg[]>([])
   const [pots, setPots] = useState<PotD[]>([
@@ -45,8 +46,8 @@ export function Onboarding({ onDone, onCancel }: { onDone: () => void; onCancel?
       setRerun(true)
       setAccounts(a.map((x) => ({ id: x.id, name: x.name, kind: x.kind, on: true })))
       setDefaultIdx(Math.max(0, a.findIndex((x) => x.id === def)))
-      if (s.length) setSources(s.map((x) => ({ id: x.id, name: x.name, rollover: x.rollover, amount: toInput(x.estimate), received: false })))
-      setCharges(c.map((x) => ({ id: x.id, name: x.name, amount: toInput(x.amount) })))
+      if (s.length) setSources(s.map((x) => ({ id: x.id, name: x.name, rollover: x.rollover, amount: toInput(x.estimate), received: false, acc: a.findIndex((y) => y.id === x.accountId) })))
+      setCharges(c.map((x) => ({ id: x.id, name: x.name, amount: toInput(x.amount), day: x.day ? String(x.day) : '' })))
       if (p.length) setPots(p.map((x) => ({ id: x.id, name: x.name, type: x.type, monthly: toInput(x.monthly), initial: toInput(x.initial), target: toInput(x.target ?? 0), on: true })))
     })()
   }, [])
@@ -98,16 +99,19 @@ export function Onboarding({ onDone, onCancel }: { onDone: () => void; onCancel?
 
       // revenus
       for (const s of sources.filter((x) => x.name.trim())) {
-        const row = { name: s.name.trim(), rollover: s.rollover, estimate: parseAmount(s.amount) }
+        // compte choisi (s'il est gardé), sinon aucun : le compte habituel sera proposé
+        const k = s.acc >= 0 ? enabled.indexOf(accounts[s.acc]) : -1
+        const accountId = k >= 0 ? keptAcc[k] : undefined
+        const row = { name: s.name.trim(), rollover: s.rollover, estimate: parseAmount(s.amount), accountId }
         const id = s.id ? (await db.sources.update(s.id, row), s.id) : await db.sources.add(row)
         if (s.received && row.estimate > 0) {
-          await db.txs.add({ kind: 'income', date: today, month: incomeMonthFor(today, s.rollover), amount: row.estimate, share: 0, sourceId: id, accountId: defId ?? keptAcc[0], createdAt: Date.now() })
+          await db.txs.add({ kind: 'income', date: today, month: incomeMonthFor(today, s.rollover), amount: row.estimate, share: 0, sourceId: id, accountId: accountId ?? defId ?? keptAcc[0], createdAt: Date.now() })
         }
       }
       // charges
       const keptChg: number[] = []
       for (const c of charges.filter((x) => x.name.trim() && parseAmount(x.amount) > 0)) {
-        const row = { name: c.name.trim(), amount: parseAmount(c.amount) }
+        const row = { name: c.name.trim(), amount: parseAmount(c.amount), day: parseDay(c.day) }
         keptChg.push(c.id ? (await db.charges.update(c.id, row), c.id) : await db.charges.add(row))
       }
       for (const old of await db.charges.toArray()) if (!keptChg.includes(old.id!)) await db.charges.delete(old.id!)
@@ -118,6 +122,8 @@ export function Onboarding({ onDone, onCancel }: { onDone: () => void; onCancel?
         else if (p.id && !keepPots.has(p.id)) await db.pots.delete(p.id)
       }
       await setKV('onboarded', true)
+      // jour où le suivi commence (les jours d'avant, ce mois-ci, ne sont pas suivis)
+      if (!(await getKV<string | null>('startedAt', null))) await setKV('startedAt', today)
     })
     try { await navigator.storage?.persist?.() } catch { /* pas grave */ }
     onDone()
@@ -165,32 +171,39 @@ export function Onboarding({ onDone, onCancel }: { onDone: () => void; onCancel?
                 <label className="field"><span>Revenu</span><input className="input" value={s.name} onChange={(e) => upd(setSources, i, { name: e.target.value })} /></label>
                 <label className="field"><span>Montant</span><MoneyInput value={s.amount} onChange={(v) => upd(setSources, i, { amount: v })} /></label>
               </div>
+              <label className="field"><span>Arrive sur</span>
+                <select className="input" value={accounts[s.acc]?.on ? s.acc : -1} onChange={(e) => upd(setSources, i, { acc: Number(e.target.value) })}>
+                  <option value={-1}>Mon compte habituel</option>
+                  {accounts.map((a, j) => a.on && a.name.trim() && <option key={j} value={j}>{a.name}</option>)}
+                </select>
+              </label>
               {!rerun && <label className="check"><input type="checkbox" checked={s.received} onChange={(e) => upd(setSources, i, { received: e.target.checked })} /><span>Déjà reçu ce mois-ci</span></label>}
               {s.rollover && <p className="faint" style={{ fontSize: 13, margin: 0 }}>Reçu après le 25 ? Il comptera pour le mois suivant.</p>}
             </div>
           ))}
-          <button className="link" onClick={() => setSources([...sources, { name: '', rollover: false, amount: '', received: false }])}>Ajouter un revenu</button>
+          <button className="link" onClick={() => setSources([...sources, { name: '', rollover: false, amount: '', received: false, acc: -1 }])}>Ajouter un revenu</button>
         </>
       )}
 
       {step === 2 && (
         <>
           <h1 className="big-q">Qu’est-ce qui part tout seul chaque mois ?</h1>
-          <p className="muted">Loyer, forfait, abonnements… Ils sont retirés d’office, tu n’auras pas à les saisir.</p>
+          <p className="muted">Loyer, forfait, abonnements… Ils sont retirés d’office, tu n’auras pas à les saisir. Le jour du prélèvement est facultatif : il sert à voir ce qui doit encore partir.</p>
           <ul className="list">
             {charges.map((c, i) => (
               <li key={i} className="row">
-                <input className="input" style={{ flex: 2 }} value={c.name} aria-label="Charge" onChange={(e) => upd(setCharges, i, { name: e.target.value })} />
-                <span style={{ flex: 1 }}><MoneyInput value={c.amount} onChange={(v) => upd(setCharges, i, { amount: v })} label="Montant" /></span>
+                <input className="input" style={{ flex: 2, minWidth: 0 }} value={c.name} aria-label="Charge" onChange={(e) => upd(setCharges, i, { name: e.target.value })} />
+                <span style={{ flex: 1, minWidth: 0 }}><MoneyInput value={c.amount} onChange={(v) => upd(setCharges, i, { amount: v })} label="Montant" /></span>
+                <input className="input num day-input" inputMode="numeric" placeholder="le …" aria-label="Jour de prélèvement" value={c.day} onChange={(e) => upd(setCharges, i, { day: e.target.value.replace(/\D/g, '').slice(0, 2) })} />
                 <button className="link" style={{ color: 'var(--pink)' }} aria-label="Retirer" onClick={() => setCharges(charges.filter((_, j) => j !== i))}>×</button>
               </li>
             ))}
           </ul>
           <div className="chips" style={{ marginTop: 'var(--s3)' }}>
             {CHARGE_IDEAS.filter((n) => !charges.some((c) => c.name === n)).map((n) => (
-              <button key={n} className="chip" onClick={() => setCharges([...charges, { name: n, amount: '' }])}>+ {n}</button>
+              <button key={n} className="chip" onClick={() => setCharges([...charges, { name: n, amount: '', day: '' }])}>+ {n}</button>
             ))}
-            <button className="chip" onClick={() => setCharges([...charges, { name: '', amount: '' }])}>+ Autre</button>
+            <button className="chip" onClick={() => setCharges([...charges, { name: '', amount: '', day: '' }])}>+ Autre</button>
           </div>
           <p className="muted" style={{ marginTop: 'var(--s4)' }}>Total : <span className="num">{eur(chargeTotal)}</span> par mois</p>
         </>

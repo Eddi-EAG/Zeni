@@ -19,13 +19,14 @@ export async function recordPlan(month: string) {
 export async function loadBudget(month: string, today: string) {
   const prev = addMonths(month, -1)
   const past = month < monthOf(todayISO())
-  const [sources, charges, pots, monthTxs, prevTxs, plan] = await Promise.all([
+  const [sources, charges, pots, monthTxs, prevTxs, plan, start] = await Promise.all([
     db.sources.toArray(),
     db.charges.toArray(),
     db.pots.toArray(),
     db.txs.where('month').equals(month).toArray(),
     db.txs.where('month').equals(prev).toArray(),
     past ? getKV<Plan | null>(planKey(month), null) : null,
+    trackingStart(),
   ])
   const incomes = [...monthTxs, ...prevTxs]
     .filter((t) => t.kind === 'income' && t.sourceId != null)
@@ -39,8 +40,16 @@ export async function loadBudget(month: string, today: string) {
     savings: plan?.savings ?? sum(pots.map((p) => p.monthly)),
     fromSavings: -sum(monthTxs.filter((t) => t.kind === 'saving' && t.amount < 0).map((t) => t.amount)),
     expenses: monthTxs.filter((t) => t.kind === 'expense').map((t) => ({ date: t.date, share: t.share })),
+    start,
   })
   return { result, monthTxs, sources, pots }
+}
+
+/** Premier jour suivi : le début de Zeni, ou une opération plus ancienne (relevé importé). */
+export async function trackingStart() {
+  const [started, first] = await Promise.all([getKV<string | null>('startedAt', null), db.txs.orderBy('date').first()])
+  const dates = [started, first?.date].filter((d): d is string => !!d)
+  return dates.length ? dates.sort()[0] : undefined
 }
 
 export function useBudget(month: string, today: string) {

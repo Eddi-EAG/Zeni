@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { backupSummary, checkBackup, db, exportAll, getKV, importAll, setKV, wipeAll, type AccountKind } from '../db'
 import { eur, parseAmount, plural, toInput } from '../lib/money'
 import { sum } from '../lib/budget'
-import { todayISO } from '../lib/dates'
+import { parseDay, todayISO } from '../lib/dates'
 import { MoneyInput, catColor, toast } from '../ui/kit'
 import { ago, backupWithCheck, disconnect, firstConnect, forgetDevice, listBackups, restore, useDriveState, type Backup } from '../lib/drive'
 import { askNotificationPermission, getReminder, isNative, notificationStatus, saveReminder, testNotification, type ReminderPrefs } from '../lib/native'
@@ -38,7 +38,7 @@ function AccountRow({ id, name, kind, isDefault }: { id: number; name: string; k
   )
 }
 
-function SourceRow({ id, name, estimate, rollover }: { id: number; name: string; estimate: number; rollover: boolean }) {
+function SourceRow({ id, name, estimate, rollover, accountId, accounts }: { id: number; name: string; estimate: number; rollover: boolean; accountId?: number; accounts: { id?: number; name: string }[] }) {
   const [n, setN] = useDraft(name)
   const [e, setE] = useDraft(toInput(estimate))
   return (
@@ -54,17 +54,26 @@ function SourceRow({ id, name, estimate, rollover }: { id: number; name: string;
         <input type="checkbox" checked={rollover} onChange={(ev) => db.sources.update(id, { rollover: ev.target.checked })} />
         <span className="muted">Reçu après le 25 → compte pour le mois suivant (salaire)</span>
       </label>
+      <label className="field" style={{ width: '100%', marginBottom: 0 }}><span>Arrive sur</span>
+        <select className="input" value={accountId ?? ''} onChange={(ev) => db.sources.update(id, { accountId: ev.target.value ? Number(ev.target.value) : undefined })}>
+          <option value="">Mon compte habituel (★)</option>
+          {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+        </select>
+      </label>
     </li>
   )
 }
 
-function ChargeRow({ id, name, amount }: { id: number; name: string; amount: number }) {
+function ChargeRow({ id, name, amount, day }: { id: number; name: string; amount: number; day?: number }) {
   const [n, setN] = useDraft(name)
   const [a, setA] = useDraft(toInput(amount))
+  const [d, setD] = useDraft(day ? String(day) : '')
   return (
     <li className="row">
-      <input className="input" style={{ flex: 2 }} value={n} aria-label="Charge" onChange={(e) => setN(e.target.value)} onBlur={() => n.trim() && db.charges.update(id, { name: n.trim() })} />
-      <span style={{ flex: 1 }} onBlur={() => db.charges.update(id, { amount: parseAmount(a) })}><MoneyInput value={a} onChange={setA} label="Montant" /></span>
+      <input className="input" style={{ flex: 2, minWidth: 0 }} value={n} aria-label="Charge" onChange={(e) => setN(e.target.value)} onBlur={() => n.trim() && db.charges.update(id, { name: n.trim() })} />
+      <span style={{ flex: 1, minWidth: 0 }} onBlur={() => db.charges.update(id, { amount: parseAmount(a) })}><MoneyInput value={a} onChange={setA} label="Montant" /></span>
+      <input className="input num day-input" inputMode="numeric" placeholder="le …" aria-label={`Jour de prélèvement de ${name}`} value={d}
+        onChange={(e) => setD(e.target.value.replace(/\D/g, '').slice(0, 2))} onBlur={() => db.charges.update(id, { day: parseDay(d) })} />
       <button className="link icon-btn" style={{ color: 'var(--pink)' }} aria-label={`Supprimer ${name}`} onClick={() => confirm(`Supprimer la charge « ${name} » ? Ton budget sera recalculé.`) && db.charges.delete(id)}>×</button>
     </li>
   )
@@ -253,12 +262,12 @@ export function Settings({ onRestart, onImport }: { onRestart: () => void; onImp
 
       <h2>Revenus</h2>
       <p className="muted" style={{ fontSize: 14 }}>Le montant sert d’estimation tant que tu n’as pas d’historique. Ensuite, un revenu pas encore reçu est compté avec le montant du mois précédent.</p>
-      <ul className="list">{sources.map((s) => <SourceRow key={s.id} id={s.id!} name={s.name} estimate={s.estimate} rollover={s.rollover} />)}</ul>
+      <ul className="list">{sources.map((s) => <SourceRow key={s.id} id={s.id!} name={s.name} estimate={s.estimate} rollover={s.rollover} accountId={s.accountId} accounts={accounts} />)}</ul>
       <button className="link" onClick={() => db.sources.add({ name: 'Autre revenu', estimate: 0, rollover: false })}>Ajouter une source</button>
 
       <h2>Charges fixes <span className="num muted" style={{ fontWeight: 400 }}>{eur(sum(charges.map((c) => c.amount)))}/mois</span></h2>
-      <p className="muted" style={{ fontSize: 14 }}>Retirées du budget dès le début du mois. Ne les saisis pas en dépense.</p>
-      <ul className="list">{charges.map((c) => <ChargeRow key={c.id} id={c.id!} name={c.name} amount={c.amount} />)}</ul>
+      <p className="muted" style={{ fontSize: 14 }}>Retirées du budget dès le début du mois. Ne les saisis pas en dépense. Indique le jour du prélèvement (« le 5 ») pour voir sur l’accueil ce qui doit encore partir.</p>
+      <ul className="list">{charges.map((c) => <ChargeRow key={c.id} id={c.id!} name={c.name} amount={c.amount} day={c.day} />)}</ul>
       <button className="link" onClick={() => db.charges.add({ name: 'Nouvelle charge', amount: 0 })}>Ajouter une charge</button>
 
       <h2>Catégories</h2>

@@ -105,12 +105,13 @@ export function History({ today, onOpen, onImport, onReport }: { today: string; 
     <>
       <header className="top">
         <h1>Historique</h1>
-        <span className="inline">
-          <button className="link icon-btn" aria-label="Mois précédent" onClick={() => moveMonth(-1)}>‹</button>
-          <span className={`sub screen-in-${mdir}`} key={month}>{monthLabel(month)}</span>
-          <button className="link icon-btn" aria-label="Mois suivant" onClick={() => moveMonth(1)}>›</button>
-        </span>
       </header>
+      {/* sur sa propre ligne : à côté du titre, il passait sous les boutons palette et réglages */}
+      <div className="month-nav">
+        <button className="link icon-btn" aria-label="Mois précédent" onClick={() => moveMonth(-1)}>‹</button>
+        <span className={`sub screen-in-${mdir}`} key={month}>{monthLabel(month)}</span>
+        <button className="link icon-btn" aria-label="Mois suivant" onClick={() => moveMonth(1)}>›</button>
+      </div>
 
       <div className="inline" style={{ marginBottom: 'var(--s3)', gap: 'var(--s2)' }}>
         <input className="input" type="search" placeholder="Rechercher" aria-label="Rechercher une note, une catégorie ou un montant" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: 1, minWidth: 0 }} />

@@ -16,6 +16,8 @@ export interface BudgetInput {
   fromSavings?: number
   /** Dépenses du mois, part perso uniquement. */
   expenses: ExpenseIn[]
+  /** Premier jour suivi dans Zeni ('YYYY-MM-DD'). Avant ce jour, le mois n'est pas suivi : ni courbe ni rythme. */
+  start?: string
 }
 
 export type IncomeStatus = 'received' | 'expected' | 'unknown'
@@ -43,6 +45,8 @@ export interface BudgetResult {
   /** Budget par jour à partir de demain, si on s'arrête là aujourd'hui. */
   tomorrowDaily: number
   baseline: number
+  /** Premier jour suivi de ce mois (1, sauf le mois où l'on a commencé Zeni). */
+  startDay: number
   days: DayCell[]
 }
 
@@ -68,6 +72,8 @@ export function computeBudget(i: BudgetInput): BudgetResult {
   // jour courant dans ce mois : avant le mois → 1, après → dim + 1 (mois terminé)
   const todayDay = tm === i.month ? dayOf(i.today) : tm < i.month ? 1 : dim + 1
   const daysLeft = Math.max(0, dim - todayDay + 1)
+  // mois où l'on a commencé : les jours d'avant ne sont pas suivis
+  const startDay = i.start && monthOf(i.start) === i.month ? Math.min(dayOf(i.start), dim) : 1
 
   let spentBefore = 0
   let spentToday = 0
@@ -100,7 +106,7 @@ export function computeBudget(i: BudgetInput): BudgetResult {
   return {
     incomeLines, income, pending, charges: i.charges, savings: i.savings, fromSavings, free, spent, spentToday,
     daysInMonth: dim, daysLeft, daily, todayLeft, weekLeft, monthLeft: free - spent, tomorrowDaily,
-    baseline: floor(free / dim), days,
+    baseline: floor(free / (dim - startDay + 1)), startDay, days,
   }
 }
 

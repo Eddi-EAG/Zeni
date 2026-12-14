@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type Pot, type PotType } from '../db'
 import { potBalances, useAccounts } from '../data'
-import { monthOf, todayISO } from '../lib/dates'
+import { addMonths, monthLabel, monthOf, todayISO } from '../lib/dates'
 import { eur, parseAmount, toInput } from '../lib/money'
 import { sum } from '../lib/budget'
 import { MoneyInput, Sheet, toast, Seg, stagger, useCloseRef } from '../ui/kit'
@@ -21,6 +21,18 @@ function monthsUntil(from: string, deadline: string) {
   const [y1, m1] = from.split('-').map(Number)
   const [y2, m2] = deadline.split('-').map(Number)
   return Math.max(1, (y2 - y1) * 12 + (m2 - m1))
+}
+
+/** Versement mensuel qu'il faut pour atteindre l'objectif à la date (0 si rien à faire ou date passée). */
+export function monthlyNeeded(target: number, balance: number, month: string, deadline?: string) {
+  if (!target || !deadline || deadline < month) return 0
+  return Math.ceil(Math.max(0, target - balance) / monthsUntil(month, deadline))
+}
+
+/** Mois où l'objectif sera atteint au rythme prévu (null si pas d'objectif ou rien de prévu chaque mois). */
+export function reachMonth(target: number, balance: number, monthly: number, month: string) {
+  if (!target || balance >= target || monthly <= 0) return null
+  return addMonths(month, Math.ceil((target - balance) / monthly))
 }
 
 export function Savings({ today, onAdd }: { today: string; onAdd: (p: AddPreset) => void }) {
@@ -73,7 +85,8 @@ export function Savings({ today, onAdd }: { today: string; onAdd: (p: AddPreset)
               const bal = balances.get(p.id!) ?? p.initial
               const pct = p.target ? Math.max(0, Math.min(100, (bal / p.target) * 100)) : 0
               const late = !!p.deadline && p.deadline < month && bal < (p.target ?? 0)
-              const need = p.target && p.deadline && !late ? Math.ceil(Math.max(0, p.target - bal) / monthsUntil(month, p.deadline)) : 0
+              const need = late ? 0 : monthlyNeeded(p.target ?? 0, bal, month, p.deadline)
+              const reach = reachMonth(p.target ?? 0, bal, p.monthly, month)
               return (
                 <div className="pot st" key={p.id} style={stagger(i)}>
                   <div className="pot-head">
@@ -105,7 +118,17 @@ export function Savings({ today, onAdd }: { today: string; onAdd: (p: AddPreset)
                         {Math.round(pct)} % de {eur(p.target)}
                         {need > 0 && <> · il faut {eur(need)} par mois pour tenir la date</>}
                         {late && <> · date dépassée</>}
+                        {bal >= p.target && <> · objectif atteint</>}
+                        {reach && <><br />À ce rythme : atteint en {monthLabel(reach)}</>}
+                        {!reach && bal < p.target && p.monthly <= 0 && <><br />Rien de prévu chaque mois pour l’instant.</>}
                       </div>
+                      {need > p.monthly && (
+                        <button className="link" style={{ fontSize: 14 }} onClick={async () => {
+                          const before = p.monthly
+                          await db.pots.update(p.id!, { monthly: need })
+                          toast(`${p.name} : ${eur(need)} par mois. Budget recalculé.`, 'ok', { label: 'Annuler', run: () => db.pots.update(p.id!, { monthly: before }) })
+                        }}>Passer à {eur(need)} par mois</button>
+                      )}
                     </>
                   ) : null}
                   <div className="inline" style={{ justifyContent: 'space-between', marginTop: 'var(--s3)' }}>
@@ -144,6 +167,12 @@ export function PotEditor({ pot, onClose }: { pot: Partial<Pot>; onClose: () => 
   const [units, setUnits] = useState<string | null>(null)
   useEffect(() => { if (saves && units == null) setUnits(pot.asset === 'btc' ? fmtUnits(btcUnits(pot as Pot, saves)) : '') }, [saves])
   const [value, setValue] = useState(toInput(pot.value ?? 0))
+  // objectif + date : ce qu'il faut verser chaque mois, calculé pendant la saisie
+  const balance = useLiveQuery(async () => (pot.id ? (await potBalances()).get(pot.id) : undefined), [pot.id])
+  const month = monthOf(todayISO())
+  const have = pot.id ? balance ?? pot.initial ?? 0 : parseAmount(initial)
+  const need = type === 'objectif' ? monthlyNeeded(parseAmount(target), have, month, deadline || undefined) : 0
+  const reach = type !== 'long' ? reachMonth(parseAmount(target), have, parseAmount(monthly), month) : null
 
   const busy = useRef(false)
   async function save() {
@@ -195,6 +224,15 @@ export function PotEditor({ pot, onClose }: { pot: Partial<Pot>; onClose: () => 
           <label className="field"><span>Objectif</span><MoneyInput value={target} onChange={setTarget} placeholder="Optionnel" /></label>
           {type === 'objectif' && <label className="field"><span>Pour quand</span><input className="input" type="month" value={deadline} onChange={(e) => setDeadline(e.target.value)} /></label>}
         </div>
+      )}
+      {need > parseAmount(monthly) && (
+        <div className="panel inline" style={{ justifyContent: 'space-between', marginBottom: 'var(--s3)', fontSize: 14 }}>
+          <span>Pour tenir la date : <b className="num">{eur(need)}</b> par mois</span>
+          <button className="btn small cyan" onClick={() => setMonthly(toInput(need))}>Mettre {eur(need)}</button>
+        </div>
+      )}
+      {reach && need <= parseAmount(monthly) && (
+        <p className="muted" style={{ fontSize: 14, marginTop: 0 }}>À ce rythme : objectif atteint en {monthLabel(reach)}.</p>
       )}
       <span className="field-label">Sa valeur bouge (bourse, crypto) ?</span>
       <Seg label="Valeur suivie" style={{ marginBottom: 'var(--s3)' }}>

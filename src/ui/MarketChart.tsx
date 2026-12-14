@@ -11,6 +11,8 @@ import { eur, eur0 } from '../lib/money'
 export interface ChartData {
   free: number
   baseline: number
+  /** Premier jour suivi (le mois où l'on commence Zeni) : avant, pas de courbe. */
+  startDay?: number
   days: DayCell[]
   today: string
 }
@@ -31,7 +33,7 @@ export function MarketChart({ data }: { data: ChartData }) {
   dataRef.current = data
   const kickRef = useRef<() => void>(() => {})
   // nouvelles données : on anime le changement, puis le graphique se fige
-  useEffect(() => { kickRef.current() }, [data.free, data.baseline, data.days, data.today])
+  useEffect(() => { kickRef.current() }, [data.free, data.baseline, data.days, data.today, data.startDay])
 
   useEffect(() => {
     const canvas = ref.current!
@@ -100,6 +102,8 @@ export function MarketChart({ data }: { data: ChartData }) {
     function draw(time: number, dt: number) {
       const { free, baseline, days, today } = dataRef.current
       const dim = days.length
+      // jours avant le début du suivi : ni courbe, ni rythme (index de la courbe où elle démarre)
+      const s0 = Math.max(0, Math.min(dim - 1, (dataRef.current.startDay ?? 1) - 1))
       const todayIdx = days.findIndex((d) => d.date === today)
       const lastIdx = todayIdx >= 0 ? todayIdx : days.every((d) => d.state === 'past') ? dim - 1 : -1
 
@@ -117,14 +121,18 @@ export function MarketChart({ data }: { data: ChartData }) {
       const ease = 1 - Math.pow(1 - reveal, 3)
 
       const spentSoFar = free - headVal
-      const pace = headDay > 0 ? spentSoFar / headDay : 0
-      const endVal = free - pace * dim
+      // rythme mesuré sur les jours vraiment suivis seulement
+      const tracked = headDay - s0
+      const pace = tracked > 0 ? spentSoFar / tracked : 0
+      const endVal = headVal - pace * (dim - headDay)
+      // pas de projection sur 1 ou 2 jours de données : elle serait faussée par une seule grosse dépense
+      const projected = tracked >= 3 && headDay < dim
 
       const plotR = W - RIGHT
       const yTop = TOP
       const yBot = H - BOTTOM
       const vmax = Math.max(free, 1)
-      const vmin = Math.min(0, endVal, ...rem.slice(0, headDay + 1))
+      const vmin = Math.min(0, projected ? endVal : 0, ...rem.slice(s0, headDay + 1))
       const X = (d: number) => (d / dim) * plotR
       const Y = (v: number) => yTop + (1 - (v - vmin) / (vmax - vmin)) * (yBot - yTop)
       const over = headVal < 0
@@ -135,7 +143,10 @@ export function MarketChart({ data }: { data: ChartData }) {
       // grille + axe des montants
       ctx.font = '500 10px "Martian Mono", monospace'
       ctx.textBaseline = 'middle'
-      const ticks = [vmax, (vmax + vmin) / 2, vmin < 0 ? 0 : vmin, ...(vmin < 0 ? [vmin] : [])]
+      const mid = (vmax + vmin) / 2
+      const ticks = [vmax, vmin < 0 ? 0 : vmin, ...(vmin < 0 ? [vmin] : [])]
+      // le repère du milieu seulement s'il ne chevauche pas un autre montant
+      if (ticks.every((v) => Math.abs(Y(v) - Y(mid)) > 16)) ticks.splice(1, 0, mid)
       for (const v of ticks) {
         const y = Math.round(Y(v)) + 0.5
         ctx.strokeStyle = `rgba(150,130,230,${v === 0 ? 0.22 : 0.09})`
@@ -152,7 +163,7 @@ export function MarketChart({ data }: { data: ChartData }) {
 
       // rythme idéal
       ctx.setLineDash([4, 6])
-      ctx.beginPath(); ctx.moveTo(X(0), Y(free)); ctx.lineTo(X(dim), Y(0))
+      ctx.beginPath(); ctx.moveTo(X(s0), Y(free)); ctx.lineTo(X(dim), Y(0))
       ctx.strokeStyle = `rgba(${MUTED},.35)`; ctx.lineWidth = 1; ctx.stroke()
       ctx.setLineDash([])
 
@@ -162,7 +173,7 @@ export function MarketChart({ data }: { data: ChartData }) {
       days.forEach((d, i) => {
         const x = X(i + 0.5) - bw / 2
         const isToday = i === todayIdx
-        if (d.state === 'future') {
+        if (d.state === 'future' || i < s0) {
           ctx.fillStyle = 'rgba(150,130,230,.10)'
           ctx.fillRect(x, H - 22 - 2, bw, 2)
           return
@@ -182,12 +193,21 @@ export function MarketChart({ data }: { data: ChartData }) {
       ctx.fillText('1', X(0.2), H - 5)
       ctx.fillText(String(dim), X(dim) - 14, H - 5)
       if (todayIdx >= 0) { ctx.fillStyle = `rgba(${MINT},.85)`; ctx.fillText('auj.', X(todayIdx + 0.5) - 12, H - 5) }
+      if (s0 > 0) {
+        // début du suivi : un repère discret, les jours d'avant restent vides
+        const x = Math.round(X(s0)) + 0.5
+        ctx.setLineDash([2, 4]); ctx.strokeStyle = `rgba(${MUTED},.3)`; ctx.lineWidth = 1
+        ctx.beginPath(); ctx.moveTo(x, yTop); ctx.lineTo(x, H - 22); ctx.stroke(); ctx.setLineDash([])
+        if (todayIdx < 0 || Math.abs(X(todayIdx + 0.5) - x) > 44) {
+          ctx.fillStyle = `rgba(${MUTED},.55)`; ctx.fillText('début', Math.max(14, x - 16), H - 5)
+        }
+      }
 
-      if (headDay < 0) return
+      if (headDay < 0 || headDay < s0) return
       // courbe réelle, tracée progressivement à l'ouverture
-      const upto = headDay * ease
+      const upto = s0 + (headDay - s0) * ease
       const pts: [number, number][] = []
-      for (let d = 0; d <= Math.floor(upto); d++) pts.push([X(d), Y(d === headDay ? shownHead : rem[d])])
+      for (let d = s0; d <= Math.floor(upto); d++) pts.push([X(d), Y(d === headDay ? shownHead : rem[d])])
       if (upto % 1 > 0 && Math.floor(upto) < headDay) {
         const d = Math.floor(upto), k = upto % 1
         const a = rem[d], b = d + 1 === headDay ? shownHead : rem[d + 1]
@@ -198,7 +218,7 @@ export function MarketChart({ data }: { data: ChartData }) {
       const area = ctx.createLinearGradient(0, yTop, 0, yBot)
       area.addColorStop(0, `rgba(${rgb},.22)`); area.addColorStop(1, `rgba(${rgb},0)`)
       ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)))
-      ctx.lineTo(hx, yBot); ctx.lineTo(0, yBot); ctx.closePath(); ctx.fillStyle = area; ctx.fill()
+      ctx.lineTo(hx, yBot); ctx.lineTo(X(s0), yBot); ctx.closePath(); ctx.fillStyle = area; ctx.fill()
 
       ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)))
       ctx.lineJoin = 'round'
@@ -209,7 +229,7 @@ export function MarketChart({ data }: { data: ChartData }) {
       if (reveal < 1) return
 
       // projection au rythme actuel
-      if (headDay < dim) {
+      if (projected) {
         const endRgb = endVal < 0 ? PINK : CYAN
         ctx.setLineDash([2, 4])
         ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(X(dim), Y(endVal))
@@ -242,12 +262,13 @@ export function MarketChart({ data }: { data: ChartData }) {
         const x = X(d + 0.5)
         ctx.strokeStyle = 'rgba(239,236,249,.5)'; ctx.lineWidth = 1
         ctx.beginPath(); ctx.moveTo(x, yTop); ctx.lineTo(x, H - 22); ctx.stroke()
-        const known = d + 1 <= headDay
+        const before = d < s0
+        const known = !before && d + 1 <= headDay
         const v = known ? rem[d + 1] : null
         if (v != null) {
           ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(X(d + 1), Y(v), 3, 0, Math.PI * 2); ctx.fill()
         }
-        const lines = [dayLabel(cell.date, today), known ? `dépensé ${eur(cell.spent)}` : 'à venir', v != null ? `reste ${eur0(v)}` : '']
+        const lines = [dayLabel(cell.date, today), before ? 'pas encore suivi' : known ? `dépensé ${eur(cell.spent)}` : 'à venir', v != null ? `reste ${eur0(v)}` : '']
           .filter(Boolean)
         ctx.font = '500 11px "Bricolage Grotesque Variable", sans-serif'
         const bw2 = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 16

@@ -21,6 +21,9 @@ export function addDays(iso: string, n: number) {
   return toISO(new Date(y, m - 1, d + n))
 }
 
+/** Jour du mois tapé (1 à 31), ou rien. */
+export const parseDay = (s: string) => { const d = Number(s); return s !== '' && Number.isInteger(d) && d >= 1 && d <= 31 ? d : undefined }
+
 /** 0 = lundi … 6 = dimanche */
 export function weekdayMon0(iso: string) {
   const [y, m, d] = iso.split('-').map(Number)

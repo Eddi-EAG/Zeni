@@ -5,10 +5,13 @@ import { splitEur } from '../lib/money'
 import { useSkin } from '../skins/skin'
 
 /* ── Toast global ─────────────────────────── */
-type ToastMsg = { text: string; tone?: 'ok' | 'warn'; id: number }
+/** action : un bouton dans le message (ex. « Annuler »), qui reste affiché un peu plus longtemps. */
+export type ToastAction = { label: string; run: () => unknown }
+type ToastMsg = { text: string; tone?: 'ok' | 'warn'; id: number; action?: ToastAction }
 let push: ((t: ToastMsg) => void) | null = null
-export function toast(text: string, tone: 'ok' | 'warn' = 'ok') {
-  push?.({ text, tone, id: Date.now() })
+let seq = 0
+export function toast(text: string, tone: 'ok' | 'warn' = 'ok', action?: ToastAction) {
+  push?.({ text, tone, id: ++seq, action })
 }
 export function ToastHost() {
   const [msg, setMsg] = useState<ToastMsg | null>(null)
@@ -18,13 +21,16 @@ export function ToastHost() {
   }, [])
   useEffect(() => {
     if (!msg) return
-    const t = setTimeout(() => setMsg(null), msg.tone === 'warn' ? 6000 : 2600)
+    const t = setTimeout(() => setMsg(null), msg.action ? 6000 : msg.tone === 'warn' ? 6000 : 2600)
     return () => clearTimeout(t)
   }, [msg])
   if (!msg) return null
   return (
-    <div className={`toast ${msg.tone === 'warn' ? 'warn' : ''}`} role="status" onClick={() => setMsg(null)}>
-      {msg.text}
+    <div key={msg.id} className={`toast ${msg.tone === 'warn' ? 'warn' : ''} ${msg.action ? 'has-action' : ''}`} role="status" onClick={() => setMsg(null)}>
+      <span>{msg.text}</span>
+      {msg.action && (
+        <button className="toast-action" onClick={(e) => { e.stopPropagation(); setMsg(null); msg.action!.run() }}>{msg.action.label}</button>
+      )}
     </div>
   )
 }

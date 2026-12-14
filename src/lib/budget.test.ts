@@ -18,6 +18,19 @@ const base: BudgetInput = {
 }
 
 describe('computeBudget', () => {
+  it('mois où l’on commence Zeni : le repère par jour ne compte que les jours suivis', () => {
+    const r = computeBudget({ ...base, today: '2026-12-14', start: '2026-12-14' })
+    expect(r.startDay).toBe(14)
+    expect(r.baseline).toBe(Math.floor(113000 / 18))
+    expect(r.daily).toBe(Math.floor(113000 / 18))
+  })
+
+  it('suivi commencé un mois plus tôt : tout le mois compte', () => {
+    const r = computeBudget({ ...base, today: '2026-12-14', start: '2026-11-20' })
+    expect(r.startDay).toBe(1)
+    expect(r.baseline).toBe(Math.floor(113000 / 31))
+  })
+
   it('retrait d’épargne : l’argent repris revient dans le budget libre', () => {
     const r = computeBudget({ ...base, fromSavings: 20000 })
     expect(r.fromSavings).toBe(20000)

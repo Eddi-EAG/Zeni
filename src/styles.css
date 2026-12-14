@@ -55,9 +55,11 @@ button { cursor: pointer; }
 }
 
 /* ── En-tête d'écran ─────────────────────────── */
-.top { padding-right: 80px; display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); margin-bottom: var(--s5); }
+.top { padding-right: 96px; display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); margin-bottom: var(--s5); }
 .top h1 { font-size: 28px; font-weight: 750; letter-spacing: -0.03em; margin: 0; }
-.top .sub { color: var(--muted); font-size: 15px; }
+.top .sub { color: var(--muted); font-size: 15px; white-space: nowrap; }
+.month-nav { display: flex; align-items: center; justify-content: space-between; margin: calc(-1 * var(--s4)) 0 var(--s2); }
+.month-nav .sub { color: var(--text); font-weight: 650; font-size: 16px; text-transform: capitalize; }
 .brand { font-weight: 800; letter-spacing: -0.04em; font-size: 26px; color: var(--mint);
   text-shadow: 0 0 12px rgb(77 255 180 / .45); }
 
@@ -311,6 +313,9 @@ button.row:active { transform: scale(.985); background: rgb(30 24 56 / .6); }
   border-left: 3px solid var(--mint); animation: rise .2s ease-out;
 }
 .toast.warn { border-left-color: var(--pink); }
+.toast.has-action { display: flex; align-items: center; gap: var(--s3); }
+.toast.has-action > span { flex: 1; }
+.toast-action { flex: none; background: none; border: 0; color: var(--cyan); font: inherit; font-weight: 700; padding: 6px 2px; cursor: pointer; }
 
 /* ── Épargne ───────────────────────────────── */
 .savings-total { color: var(--cyan); filter: drop-shadow(0 0 8px rgb(70 230 255 / .5)); font-size: 18px; font-weight: 700; }
@@ -335,6 +340,8 @@ button.row:active { transform: scale(.985); background: rgb(30 24 56 / .6); }
 .totals { display: grid; gap: var(--s2); margin-top: var(--s4); }
 .totals div { display: flex; justify-content: space-between; }
 .totals .num { font-size: 15px; }
+.totals .sub-line { font-size: 13px; color: var(--muted); margin-top: -4px; }
+.day-input { flex: 0 0 64px; width: 64px; text-align: center; }
 .totals .sum { border-top: 1px solid var(--line); padding-top: var(--s2); font-weight: 700; }
 
 /* ── Changement d'onglet : l'écran glisse depuis le côté du nouvel onglet ── */

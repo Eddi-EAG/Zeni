@@ -4,8 +4,11 @@ export type AccountKind = 'courant' | 'epargne' | 'invest' | 'especes'
 export interface Account { id?: number; name: string; kind: AccountKind }
 export interface Category { id?: number; name: string; hue: number; order: number; archived?: boolean }
 /** rollover : reçu après le 25 → compte pour le mois suivant. estimate : utilisé s'il n'y a aucun historique. */
-export interface IncomeSource { id?: number; name: string; rollover: boolean; estimate: number }
-export interface Charge { id?: number; name: string; amount: number }
+export interface IncomeSource { id?: number; name: string; rollover: boolean; estimate: number
+  /** Compte où ce revenu arrive d'habitude (proposé quand on le note). */
+  accountId?: number }
+/** day : jour du mois où elle est prélevée (optionnel), pour savoir ce qui doit encore partir. */
+export interface Charge { id?: number; name: string; amount: number; day?: number }
 export type PotType = 'precaution' | 'objectif' | 'long'
 export interface Pot { id?: number; name: string; type: PotType; monthly: number; target?: number; deadline?: string; initial: number; accountId?: number
   /** Placement dont la valeur bouge : 'btc' = prix suivi tout seul, 'manual' = valeur tapée de temps en temps. */
