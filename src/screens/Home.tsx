@@ -91,12 +91,14 @@ export function Home({ today, onAdd, onReport }: { today: string; onAdd: (p?: Ad
       </section>
 
       {r.free <= 0 && (
-        <div className="alert">Tes charges et ton épargne prévue dépassent tes revenus du mois. Revois l’épargne dans l’onglet Épargne ou ajoute tes revenus.</div>
+        <div className="alert">{r.income === 0
+          ? 'Aucun revenu compté ce mois : ajoute ton salaire (ou son montant habituel dans Réglages) pour calculer ton budget.'
+          : 'Tes charges et ton épargne prévue dépassent tes revenus du mois. Revois l’épargne dans l’onglet Épargne ou ajoute tes revenus.'}</div>
       )}
       {r.free > 0 && r.todayLeft < 0 && r.daysLeft > 1 && (
         <div className="alert">À partir de demain : <span className="num">{eur(r.tomorrowDaily)}</span> par jour pour finir le mois. Ton épargne n’est pas touchée.</div>
       )}
-      {r.free > 0 && r.todayLeft >= 0 && ratio > dayRatio + 0.1 && r.monthLeft >= 0 && (
+      {r.free > 0 && r.todayLeft >= 0 && ratio > dayRatio + 0.1 && r.monthLeft >= 0 && dayOf(today) >= 5 && (
         <div className="alert">Tu as utilisé {Math.round(ratio * 100)} % du budget du mois alors qu’on n’en est qu’à {Math.round(dayRatio * 100)} %.</div>
       )}
 

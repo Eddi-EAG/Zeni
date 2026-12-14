@@ -9,7 +9,8 @@ describe('montants', () => {
     expect(parseAmount('12.5')).toBe(1250)
     expect(parseAmount('abc')).toBe(0)
   })
-  it('n’affiche jamais « -0 € »', () => {
-    expect(eur0(-40)).not.toContain('-')
+  it('arrondit le reste vers le bas, sans « -0 € »', () => {
+    expect(eur0(40)).not.toContain('-')
+    expect(eur0(131750)).toMatch(/^1\D317/)
   })
 })

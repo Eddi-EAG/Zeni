@@ -77,18 +77,22 @@ export function History({ today, onOpen, onImport, onReport }: { today: string; 
   ) ?? []
 
   const shown = useMemo(() => {
-    const needle = q.trim().toLowerCase()
+    // sans accents ni majuscules : « metro » trouve « Métro »
+    const norm = (x: string) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    const needle = norm(q.trim())
     return txs
       .filter((t) => filter === 'all' || t.kind === filter)
       .filter((t) => catId == null || t.categoryId === catId)
       .filter((t) => {
         if (!needle) return true
         const c = categories.find((x) => x.id === t.categoryId)?.name ?? ''
+        const p = pots.find((x) => x.id === t.potId)?.name ?? ''
+        const s = sources.find((x) => x.id === t.sourceId)?.name ?? ''
         const amt = (Math.abs(t.amount) / 100).toFixed(2)
-        return `${t.label ?? ''} ${c} ${amt} ${amt.replace('.', ',')}`.toLowerCase().includes(needle)
+        return norm(`${t.label ?? ''} ${c} ${p} ${s} ${amt} ${amt.replace('.', ',')}`).includes(needle)
       })
       .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt)
-  }, [txs, filter, catId, q, categories])
+  }, [txs, filter, catId, q, categories, pots, sources])
 
   const byDay = new Map<string, Tx[]>()
   for (const t of shown) byDay.set(t.date, [...(byDay.get(t.date) ?? []), t])
@@ -129,12 +133,12 @@ export function History({ today, onOpen, onImport, onReport }: { today: string; 
       )}
 
       <div key={`${filter}|${catId}|${month}`} className={`screen-in-${mdir === 'none' ? 'r' : mdir}`}>
-      {shown.length === 0 && <div className="empty st">Aucune opération pour ce filtre.</div>}
+      {shown.length === 0 && <div className="empty st">{txs.length === 0 ? `Rien de noté en ${monthLabel(month)}.` : q.trim() ? 'Aucune opération ne correspond à ta recherche.' : 'Aucune opération pour ce filtre.'}</div>}
       {[...byDay.entries()].map(([day, list]) => (
         <section key={day}>
           <div className="day-head st" style={stagger(n++)}>
             <span>{dayLabel(day, today)}</span>
-            <span className="num">{eur(sum(list.filter((t) => t.kind === 'expense').map((t) => t.share)))}</span>
+            {(filter === 'all' || filter === 'expense') && list.some((t) => t.kind === 'expense') && <span className="num">{eur(sum(list.filter((t) => t.kind === 'expense').map((t) => t.share)))}</span>}
           </div>
           <ul className="list">
             {list.map((t) => <li key={t.id} className="st" style={stagger(n++)}><TxRow tx={t} categories={categories} accounts={accounts} sources={sources} pots={pots} today={today} onOpen={() => onOpen(t)} /></li>)}

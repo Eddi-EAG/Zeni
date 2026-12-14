@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { db, ensureCategories, getKV, setKV, type AccountKind, type PotType } from '../db'
 import { daysInMonth, monthOf, todayISO } from '../lib/dates'
 import { eur, parseAmount, toInput } from '../lib/money'
@@ -56,12 +56,30 @@ export function Onboarding({ onDone, onCancel }: { onDone: () => void; onCancel?
   const saveTotal = sum(pots.filter((p) => p.on).map((p) => parseAmount(p.monthly)))
   const free = income - chargeTotal - saveTotal
   const today = todayISO()
-  const perDay = Math.floor(free / daysInMonth(monthOf(today)))
+  // même calcul que l'accueil : réparti sur les jours qui restent, aujourd'hui compris
+  const perDay = Math.floor(free / (daysInMonth(monthOf(today)) - Number(today.slice(8)) + 1))
 
   const upd = <T,>(set: React.Dispatch<React.SetStateAction<T[]>>, i: number, patch: Partial<T>) =>
     set((l) => l.map((x, j) => (j === i ? { ...x, ...patch } : x)))
 
+  const busy = useRef(false)
+  const [saving, setSaving] = useState(false)
   async function finish() {
+    if (busy.current) return // un double appui ne doit pas tout créer deux fois
+    busy.current = true; setSaving(true)
+    try { await doFinish() } finally { busy.current = false; setSaving(false) }
+  }
+  async function doFinish() {
+    // pots décochés qui ont déjà des versements : on demande avant de les supprimer
+    const dropped = pots.filter((p) => !p.on && p.id)
+    let keepPots = new Set<number>()
+    if (dropped.length) {
+      const used = (await db.txs.where('kind').equals('saving').toArray()).map((t) => t.potId)
+      const withTx = dropped.filter((p) => used.includes(p.id))
+      if (withTx.length && !confirm(`Supprimer ${withTx.map((p) => `« ${p.name} »`).join(', ')} ? Ses versements resteront dans l’historique mais ne compteront plus dans ton épargne.`)) {
+        keepPots = new Set(withTx.map((p) => p.id!))
+      }
+    }
     await ensureCategories()
     await db.transaction('rw', [db.accounts, db.sources, db.charges, db.pots, db.txs, db.kv], async () => {
       // comptes
@@ -83,7 +101,7 @@ export function Onboarding({ onDone, onCancel }: { onDone: () => void; onCancel?
         const row = { name: s.name.trim(), rollover: s.rollover, estimate: parseAmount(s.amount) }
         const id = s.id ? (await db.sources.update(s.id, row), s.id) : await db.sources.add(row)
         if (s.received && row.estimate > 0) {
-          await db.txs.add({ kind: 'income', date: today, month: incomeMonthFor(today, s.rollover), amount: row.estimate, share: 0, sourceId: id, accountId: keptAcc[0], createdAt: Date.now() })
+          await db.txs.add({ kind: 'income', date: today, month: incomeMonthFor(today, s.rollover), amount: row.estimate, share: 0, sourceId: id, accountId: defId ?? keptAcc[0], createdAt: Date.now() })
         }
       }
       // charges
@@ -97,7 +115,7 @@ export function Onboarding({ onDone, onCancel }: { onDone: () => void; onCancel?
       for (const p of pots) {
         const row = { name: p.name.trim() || 'Pot', type: p.type, monthly: parseAmount(p.monthly), initial: parseAmount(p.initial), target: parseAmount(p.target) || undefined }
         if (p.on) p.id ? await db.pots.update(p.id, row) : await db.pots.add(row)
-        else if (p.id) await db.pots.delete(p.id)
+        else if (p.id && !keepPots.has(p.id)) await db.pots.delete(p.id)
       }
       await setKV('onboarded', true)
     })
@@ -213,7 +231,7 @@ export function Onboarding({ onDone, onCancel }: { onDone: () => void; onCancel?
         {step > 0 && <button className="btn ghost" onClick={() => setStep(step - 1)}>Retour</button>}
         {step === 0 && rerun && onCancel && <button className="btn ghost" onClick={onCancel}>Annuler</button>}
         {step < 3 && <button className="btn" onClick={() => setStep(step + 1)}>Continuer</button>}
-        {step === 3 && <button className="btn" onClick={finish}>C’est parti</button>}
+        {step === 3 && <button className="btn" disabled={saving} onClick={finish}>C’est parti</button>}
       </div>
     </div>
   )

@@ -110,12 +110,18 @@ export function backupSummary(json: unknown) {
   return { txs: d?.txs?.length ?? 0, pots: d?.pots?.length ?? 0 }
 }
 
-export async function importAll(json: unknown) {
+/** Vérifie qu'un fichier est une sauvegarde Zeni complète (lève une erreur lisible sinon). */
+export function checkBackup(json: unknown) {
   const j = json as { app?: string; version?: number; data?: Record<string, unknown[]> }
   if (j?.app !== 'zeni' || !j.data) throw new Error('Ce fichier n’est pas une sauvegarde Zeni.')
   if ((j.version ?? 1) > 1) throw new Error('Cette sauvegarde vient d’une version plus récente de Zeni : mets l’appli à jour d’abord.')
   // un fichier incomplet ne doit jamais vider une table
   if (TABLES.some((t) => !Array.isArray(j.data![t]))) throw new Error('Sauvegarde incomplète : rien n’a été modifié.')
+  return j as { data: Record<string, unknown[]> }
+}
+
+export async function importAll(json: unknown) {
+  const j = checkBackup(json)
   await db.transaction('rw', TABLES.map((t) => db.table(t)), async () => {
     for (const t of TABLES) {
       await db.table(t).clear()
@@ -123,6 +129,7 @@ export async function importAll(json: unknown) {
     }
   })
   catInit = null
+  await scrubImportKeys() // une ancienne sauvegarde peut encore contenir des IBAN
 }
 
 /**

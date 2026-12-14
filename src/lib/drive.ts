@@ -7,7 +7,7 @@
  */
 import Dexie from 'dexie'
 import { useSyncExternalStore } from 'react'
-import { exportAll, importAll } from '../db'
+import { backupSummary, exportAll, importAll } from '../db'
 import { todayISO } from './dates'
 import { isNative } from './native'
 import { toast } from '../ui/kit'
@@ -126,7 +126,7 @@ export async function disconnect() {
     await SocialLogin.logout({ provider: 'google' }).catch(() => {})
   } else if (token && window.google) window.google.accounts.oauth2.revoke(token.value)
   token = null
-  ls.set(LS.linked, null); changed()
+  ls.set(LS.linked, null); ls.set(LS.error, null); changed()
 }
 
 async function call(path: string, init: RequestInit = {}, base = API) {
@@ -181,7 +181,9 @@ export function backupNow(force = false) {
       const list = await listBackups()
       const same = list.find((f) => f.name === name)
       if (same) {
-        if (!force && same.txs != null && same.txs >= 10 && txs < same.txs * 0.8) throw new ShrinkError(txs, same.txs)
+        // fichier d'une ancienne version (sans le nombre d'opérations) : on le lit pour comparer
+        const remote = same.txs ?? (force ? null : await call(`/files/${same.id}?alt=media`).then((r) => r.json()).then(backupSummary).then((x) => x.txs).catch(() => null))
+        if (!force && remote != null && remote >= 10 && txs < remote * 0.8) throw new ShrinkError(txs, remote)
         const q = `uploadType=multipart`
         const boundary = 'zeni' + Math.random().toString(36).slice(2)
         const meta = { appProperties: { txs: String(txs) } }
@@ -194,9 +196,13 @@ export function backupNow(force = false) {
       }
       ls.set(LS.last, String(Date.now())); ls.set(LS.error, null)
       if (generation === gen) ls.set(LS.dirty, null)
+      else schedule() // modifié pendant l'envoi : on renverra
       changed()
     } catch (e) {
-      if (!(e instanceof ShrinkError)) { ls.set(LS.error, e instanceof Error ? e.message : 'Échec de la sauvegarde.'); changed() }
+      // le garde-fou attend ta confirmation : on le montre (accueil, Réglages) au lieu de rester silencieux
+      ls.set(LS.error, e instanceof ShrinkError ? 'Sauvegarde en attente : le Drive a plus d’opérations que cet appareil. Touche « Sauvegarder maintenant » pour choisir.'
+        : e instanceof Error ? e.message : 'Échec de la sauvegarde.')
+      changed()
       throw e
     } finally { running = null }
   })()
@@ -219,7 +225,12 @@ export async function backupWithCheck() {
 export async function firstConnect(): Promise<Backup[]> {
   await connect(true)
   const list = await listBackups()
-  if (!list.length) await backupNow()
+  // seules les sauvegardes quotidiennes comptent (les copies « avant restauration » ne disent pas qu'un autre appareil existe)
+  const daily = list.filter((b) => !b.safety)
+  if (!daily.length) { await backupNow(); return [] }
+  // même appareil qui se reconnecte, avec autant ou plus d'opérations : rien à proposer
+  const local = (await exportAll()).data.txs.length
+  if (local > 0 && daily[0].txs != null && local >= daily[0].txs) { await backupWithCheck().catch(() => {}); return [] }
   return list
 }
 
@@ -229,7 +240,14 @@ export async function firstConnect(): Promise<Backup[]> {
  */
 export async function restore(b: Backup) {
   clearTimeout(timer)
-  const json = await (await call(`/files/${b.id}?alt=media`)).json()
+  await running?.catch(() => {}) // une sauvegarde en cours ne doit pas finir après la restauration
+  let json: unknown
+  try {
+    json = await (await call(`/files/${b.id}?alt=media`)).json()
+  } catch (e) {
+    if (ls.get(LS.dirty) === '1') schedule()
+    throw e
+  }
   const current = await exportAll()
   if (current.data.txs.length > 0) {
     const stamp = new Date().toISOString().slice(0, 16).replace(':', 'h')
@@ -250,6 +268,10 @@ export async function restore(b: Backup) {
 /* ── Sauvegarde automatique ────────────────── */
 let silent = false
 let timer: ReturnType<typeof setTimeout> | undefined
+function schedule() {
+  clearTimeout(timer)
+  timer = setTimeout(() => { if (valid() && ls.get(LS.dirty) === '1') backupNow().catch(() => {}) }, 60_000)
+}
 
 /**
  * Après chaque modification : sauvegarde 1 min plus tard si Google est connecté (jeton encore valide),
@@ -260,8 +282,7 @@ export function startAutoBackup() {
     if (silent) return
     generation++
     if (ls.get(LS.dirty) !== '1') { ls.set(LS.dirty, '1'); changed() }
-    clearTimeout(timer)
-    timer = setTimeout(() => { if (valid() && ls.get(LS.dirty) === '1') backupNow().catch(() => {}) }, 60_000)
+    schedule()
   }
   // Dexie prévient à chaque écriture (toutes tables)
   Dexie.on('storagemutated', onChange)

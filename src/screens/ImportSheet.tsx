@@ -148,7 +148,7 @@ export function ImportSheet({ onClose }: { onClose: () => void }) {
       return
     }
     buzz([10, 40, 10])
-    toast(`${txs.length} opération${txs.length > 1 ? 's' : ''} importée${txs.length > 1 ? 's' : ''}${settles.length ? `, ${settles.length} avance${settles.length > 1 ? 's' : ''} remboursée${settles.length > 1 ? 's' : ''}` : ''}. Tes choix sont retenus pour la prochaine fois.`)
+    toast(`${txs.length} opération${txs.length > 1 ? 's' : ''} importée${txs.length > 1 ? 's' : ''}${settles.length ? `, ${settles.length} remboursement${settles.length > 1 ? 's' : ''} d’avance` : ''}. Tes choix sont retenus pour la prochaine fois.`)
     closeRef.current?.()
   }
 
@@ -225,7 +225,7 @@ function ImportRow({ line: l, index, today, open, onToggle, onChange, onCreatePo
   let meta = l.dup === 'imported' ? 'Déjà importée' : l.dup === 'manual' ? 'Déjà saisie à la main ? Ignorée' : kindLabel(l.kind, l.row.amount)
   if (!l.dup && (l.kind === 'expense' || l.kind === 'refund')) meta = cat ? (l.kind === 'refund' ? `Remboursement · ${cat.name}` : cat.name) : 'À classer'
   if (!l.dup && l.kind === 'saving') meta = pots.find((p) => p.id === l.potId)?.name ?? 'Choisis un pot'
-  if (!l.dup && l.kind === 'settle') { const o = ious.find((x) => x.id === l.iouId); meta = o ? `Rembourse l’avance de ${o.person} (${eur(o.amount)})` : 'Choisis l’avance' }
+  if (!l.dup && l.kind === 'settle') { const o = ious.find((x) => x.id === l.iouId); meta = o ? `Rembourse l’avance de ${o.person} (${eur(iouLeft(o))})` : 'Choisis l’avance' }
   if (!l.dup && l.kind.startsWith('transfer')) meta = `${l.kind === 'transfer-in' ? 'Depuis' : 'Vers'} ${accounts.find((a) => a.id === l.otherId)?.name ?? '?'}`
   const kinds: ImportKind[] = l.row.amount < 0 ? ['expense', 'saving', 'transfer-out', 'skip'] : ['refund', ...(ious.length || l.kind === 'settle' ? ['settle' as const] : []), 'transfer-in', 'saving', 'skip']
   const potName = suggestPot(l)
@@ -265,7 +265,7 @@ function ImportRow({ line: l, index, today, open, onToggle, onChange, onCreatePo
           )}
           {l.kind === 'settle' && (
             <div className="chips" role="group" aria-label="Avance" style={{ marginTop: 'var(--s3)' }}>
-              {ious.map((o) => <button key={o.id} className="chip" style={{ ['--c' as string]: 'var(--mint)' }} aria-pressed={l.iouId === o.id} onClick={() => onChange({ iouId: o.id })}>{o.person} · {eur(o.amount)}{o.note ? ` · ${o.note}` : ''}</button>)}
+              {ious.map((o) => <button key={o.id} className="chip" style={{ ['--c' as string]: 'var(--mint)' }} aria-pressed={l.iouId === o.id} onClick={() => onChange({ iouId: o.id })}>{o.person} · {eur(iouLeft(o))}{o.note ? ` · ${o.note}` : ''}</button>)}
             </div>
           )}
           {l.kind.startsWith('transfer') && (
@@ -331,7 +331,7 @@ async function prepare(s: Statement, accountId: number | undefined, accounts: Ac
       const out = row.amount < 0
       const sameWay = (t: Tx) =>
         t.kind === 'transfer' ? (out ? t.accountId === accountId : t.toAccountId === accountId)
-          : t.accountId === accountId && (t.kind === 'income' ? !out : out ? t.amount > 0 : t.amount < 0)
+          : (t.accountId === accountId || t.accountId == null) && (t.kind === 'income' ? !out : out ? t.amount > 0 : t.amount < 0)
       const twin = existing.find((t) => !t.importKey && !used.has(t.id!) && Math.abs(t.amount) === a && sameWay(t) &&
         Math.abs(Date.parse(t.date) - Date.parse(row.date)) <= 2 * 86400000)
       if (twin) { used.add(twin.id!); line.dup = 'manual'; line.why = `Tu as déjà saisi ${eur(a)} le ${dayLabel(twin.date)}, probablement la même opération` }

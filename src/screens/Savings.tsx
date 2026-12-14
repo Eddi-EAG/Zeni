@@ -44,7 +44,7 @@ export function Savings({ today, onAdd }: { today: string; onAdd: (p: AddPreset)
         <div><span>Total épargné</span><span className="num savings-total" aria-label={eur(total)}><Odo text={eur(total)} /></span></div>
         <div><span className="muted">Prévu ce mois (déjà retiré du budget)</span><span className="num muted">{eur(planned)}</span></div>
         <div><span className="muted">Versé ce mois</span><span className="num muted" aria-label={eur(done)}><Odo text={eur(done)} /></span></div>
-        {taken > 0 && <div><span className="muted">Repris ce mois (ajouté au budget)</span><span className="num muted">−{eur(taken)}</span></div>}
+        {taken > 0 && <div><span className="muted">Repris ce mois (ajouté au budget)</span><span className="num muted">+{eur(taken)}</span></div>}
       </div>
       {planned > done && <p className="muted st" style={{ marginTop: 'var(--s3)', ...stagger(1) }}>Il reste <span className="num">{eur(planned - done)}</span> à virer vers tes pots ce mois-ci.</p>}
 
@@ -59,7 +59,8 @@ export function Savings({ today, onAdd }: { today: string; onAdd: (p: AddPreset)
               const i = n++
               const bal = balances.get(p.id!) ?? p.initial
               const pct = p.target ? Math.max(0, Math.min(100, (bal / p.target) * 100)) : 0
-              const need = p.target && p.deadline ? Math.ceil(Math.max(0, p.target - bal) / monthsUntil(month, p.deadline)) : 0
+              const late = !!p.deadline && p.deadline < month && bal < (p.target ?? 0)
+              const need = p.target && p.deadline && !late ? Math.ceil(Math.max(0, p.target - bal) / monthsUntil(month, p.deadline)) : 0
               return (
                 <div className="pot st" key={p.id} style={stagger(i)}>
                   <div className="pot-head">
@@ -72,6 +73,7 @@ export function Savings({ today, onAdd }: { today: string; onAdd: (p: AddPreset)
                       <div className="muted" style={{ fontSize: 14 }}>
                         {Math.round(pct)} % de {eur(p.target)}
                         {need > 0 && <> · il faut {eur(need)} par mois pour tenir la date</>}
+                        {late && <> · date dépassée</>}
                       </div>
                     </>
                   ) : null}
@@ -112,7 +114,9 @@ export function PotEditor({ pot, onClose }: { pot: Partial<Pot>; onClose: () => 
     busy.current = true // pas de pot en double si on tape deux fois
     const p: Pot = {
       name: name.trim(), type, monthly: parseAmount(monthly), initial: parseAmount(initial),
-      target: parseAmount(target) || undefined, deadline: deadline || undefined, accountId,
+      // objectif et date ne valent que pour les types qui les affichent
+      target: type !== 'long' ? parseAmount(target) || undefined : undefined,
+      deadline: type === 'objectif' ? deadline || undefined : undefined, accountId,
     }
     if (pot.id) await db.pots.put({ ...p, id: pot.id })
     else await db.pots.add(p)
@@ -123,12 +127,12 @@ export function PotEditor({ pot, onClose }: { pot: Partial<Pot>; onClose: () => 
     if (!pot.id) return
     if (!confirm(`Supprimer le pot « ${pot.name} » ? Les versements restent dans l’historique.`)) return
     await db.pots.delete(pot.id)
+    toast(`Pot « ${pot.name} » supprimé.`)
     close()
   }
 
   return (
-    <Sheet title={pot.id ? 'Modifier le pot' : 'Nouveau pot'} onClose={onClose} closeRef={closeRef}
-      action={pot.id ? <button className="link" style={{ color: 'var(--pink)' }} onClick={remove}>Supprimer</button> : undefined}>
+    <Sheet title={pot.id ? 'Modifier le pot' : 'Nouveau pot'} onClose={onClose} closeRef={closeRef}>
       <Seg label="Type de pot" style={{ marginBottom: 'var(--s2)' }}>
         {POT_TYPES.map((t) => <button key={t.k} aria-pressed={type === t.k} onClick={() => setType(t.k)}>{t.label}</button>)}
       </Seg>
@@ -150,7 +154,11 @@ export function PotEditor({ pot, onClose }: { pot: Partial<Pot>; onClose: () => 
           {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
         </select>
       </label>
-      <button className="btn cyan block" disabled={!name.trim()} onClick={save}>Enregistrer</button>
+      <div className="sheet-foot">
+        <button className="btn cyan block" disabled={!name.trim()} onClick={save}>Enregistrer</button>
+        {!name.trim() && <p className="foot-hint">Donne un nom au pot.</p>}
+      </div>
+      {pot.id && <button className="link danger-link" onClick={remove}>Supprimer ce pot</button>}
     </Sheet>
   )
 }

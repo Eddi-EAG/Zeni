@@ -57,14 +57,21 @@ export function Sheet({ title, onClose, children, action, closeRef, canClose }: 
   const guard = useRef(canClose)
   guard.current = canClose
   /** Fermeture sans condition (après un enregistrement). */
+  const shut = useRef(false)
   const close = useCallback(() => {
+    // dès qu'elle se ferme, la feuille quitte la pile : un 2e appui sur retour s'adresse à la suivante
+    shut.current = true
+    const i = openSheets.lastIndexOf(askRef.current)
+    if (i >= 0) openSheets.splice(i, 1)
     setClosing((c) => {
       if (!c) setTimeout(() => done.current(), reducedMotion() ? 0 : 230)
       return true
     })
   }, [])
   /** Fermeture demandée par l'utilisateur : on vérifie d'abord canClose. */
-  const ask = useCallback(() => { if (guard.current?.() !== false) close(); else snapBack() }, [close])
+  const ask = useCallback(() => { if (shut.current) return; if (guard.current?.() !== false) close(); else snapBack() }, [close])
+  const askRef = useRef(ask)
+  askRef.current = ask
   const snapBack = () => {
     const el = sheetEl.current
     if (!el) return
@@ -77,12 +84,13 @@ export function Sheet({ title, onClose, children, action, closeRef, canClose }: 
     return () => { const i = openSheets.lastIndexOf(ask); if (i >= 0) openSheets.splice(i, 1) }
   }, [ask])
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && ask()
+    // Échap ne ferme que la feuille du dessus
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && openSheets[openSheets.length - 1] === ask && ask()
     window.addEventListener('keydown', k)
     document.body.style.overflow = 'hidden'
     return () => {
       window.removeEventListener('keydown', k)
-      document.body.style.overflow = ''
+      if (!document.querySelector('body > .sheet')) document.body.style.overflow = ''
     }
   }, [ask])
   useSwipeDown(sheetEl, ask)

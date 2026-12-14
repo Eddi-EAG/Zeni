@@ -29,6 +29,9 @@ export function MarketChart({ data }: { data: ChartData }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const dataRef = useRef(data)
   dataRef.current = data
+  const kickRef = useRef<() => void>(() => {})
+  // nouvelles données : on anime le changement, puis le graphique se fige
+  useEffect(() => { kickRef.current() }, [data.free, data.baseline, data.days, data.today])
 
   useEffect(() => {
     const canvas = ref.current!
@@ -50,27 +53,48 @@ export function MarketChart({ data }: { data: ChartData }) {
       canvas.height = Math.round(H * dpr)
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     }
-    const ro = new ResizeObserver(resize)
+    /*
+     * Économie de batterie : on ne redessine que pendant une animation (entrée, changement de données,
+     * doigt posé) puis on s'arrête. Au repos, le graphique est une image fixe.
+     */
+    let running = false
+    let activeUntil = 0
+    const kick = (ms = 1800) => {
+      activeUntil = Math.max(activeUntil, performance.now() + ms)
+      if (running || document.hidden) return
+      running = true
+      last = performance.now()
+      raf = requestAnimationFrame(frame)
+    }
+    kickRef.current = () => kick()
+    const ro = new ResizeObserver(() => { resize(); kick(300) })
     ro.observe(canvas)
     resize()
 
     const onMove = (e: PointerEvent) => {
       const r = canvas.getBoundingClientRect()
       pointer = e.clientX - r.left
+      kick(600)
     }
-    const onLeave = () => { pointer = null }
+    const onLeave = () => { pointer = null; kick(300) }
+    const onUp = (e: PointerEvent) => { if (e.pointerType !== 'mouse') onLeave() }
+    const onVisible = () => { if (!document.hidden) kick(300) }
     canvas.addEventListener('pointerdown', onMove)
     canvas.addEventListener('pointermove', onMove)
     canvas.addEventListener('pointerleave', onLeave)
-    canvas.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') pointer = null })
+    canvas.addEventListener('pointerup', onUp)
     canvas.addEventListener('pointercancel', onLeave)
+    document.addEventListener('visibilitychange', onVisible)
 
     function frame(t: number) {
-      raf = requestAnimationFrame(frame)
-      if (document.hidden) return
+      if (document.hidden) { running = false; return }
       const dt = Math.max(0, Math.min(0.05, (t - last) / 1000))
       last = t
-      draw(t / 1000, dt)
+      if (reduce) draw(0, 1)
+      else draw(t / 1000, dt)
+      // on continue tant que l'animation n'est pas finie ou qu'un doigt est posé
+      if (t < activeUntil || pointer != null || reveal < 1 || shock > 0.01) raf = requestAnimationFrame(frame)
+      else running = false
     }
 
     function draw(time: number, dt: number) {
@@ -235,14 +259,17 @@ export function MarketChart({ data }: { data: ChartData }) {
       }
     }
 
-    if (reduce) {
-      // image fixe, mais la lecture au doigt reste possible
-      const tick = () => { draw(0, 1); raf = requestAnimationFrame(tick) }
-      raf = requestAnimationFrame(tick)
-    } else raf = requestAnimationFrame(frame)
+    kick(reduce ? 100 : 2500)
     return () => {
       cancelAnimationFrame(raf)
       ro.disconnect()
+      canvas.removeEventListener('pointerdown', onMove)
+      canvas.removeEventListener('pointermove', onMove)
+      canvas.removeEventListener('pointerleave', onLeave)
+      canvas.removeEventListener('pointerup', onUp)
+      canvas.removeEventListener('pointercancel', onLeave)
+      document.removeEventListener('visibilitychange', onVisible)
+      kickRef.current = () => {}
     }
   }, [])
 

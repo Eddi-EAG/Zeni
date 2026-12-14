@@ -13,6 +13,9 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
+        <!-- barres système sombres comme l'appli (icônes claires), même si le téléphone est en thème clair -->
+        <item name="android:statusBarColor">@color/zeni_ink</item>
+        <item name="android:navigationBarColor">@color/zeni_ink</item>
         <item name="android:windowBackground">@color/zeni_ink</item>
     </style>
 

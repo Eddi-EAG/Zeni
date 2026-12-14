@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { backupSummary, db, exportAll, getKV, importAll, setKV, wipeAll, type AccountKind } from '../db'
-import { eur, parseAmount, toInput } from '../lib/money'
+import { backupSummary, checkBackup, db, exportAll, getKV, importAll, setKV, wipeAll, type AccountKind } from '../db'
+import { eur, parseAmount, plural, toInput } from '../lib/money'
 import { sum } from '../lib/budget'
 import { todayISO } from '../lib/dates'
 import { MoneyInput, catColor, toast } from '../ui/kit'
@@ -23,12 +23,13 @@ function AccountRow({ id, name, kind, isDefault }: { id: number; name: string; k
     const used = await db.txs.filter((t) => t.accountId === id || t.toAccountId === id).count()
     if (used) return toast(`Ce compte a ${used} opération(s) : il ne peut pas être supprimé.`, 'warn')
     if (await db.pots.filter((p) => p.accountId === id).count()) return toast('Un pot d’épargne est rattaché à ce compte : change-le d’abord.', 'warn')
+    if (!confirm(`Supprimer le compte ${name} ?`)) return
     await db.accounts.delete(id)
   }
   return (
-    <li className="row">
-      <input className="input" value={n} aria-label="Nom du compte" onChange={(e) => setN(e.target.value)} onBlur={() => n.trim() && db.accounts.update(id, { name: n.trim() })} />
-      <select className="input" style={{ width: 130 }} value={kind} aria-label="Type" onChange={(e) => db.accounts.update(id, { kind: e.target.value as AccountKind })}>
+    <li className="row" style={{ flexWrap: 'wrap' }}>
+      <input className="input" style={{ flex: '1 1 100%' }} value={n} aria-label="Nom du compte" onChange={(e) => setN(e.target.value)} onBlur={() => n.trim() && db.accounts.update(id, { name: n.trim() })} />
+      <select className="input" style={{ flex: 1 }} value={kind} aria-label="Type" onChange={(e) => db.accounts.update(id, { kind: e.target.value as AccountKind })}>
         {Object.entries(KIND_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
       </select>
       <button className="link icon-btn" aria-pressed={isDefault} aria-label="Compte par défaut" style={{ color: isDefault ? 'var(--mint)' : 'var(--faint)' }} onClick={() => setKV('defaultAccountId', id)}>★</button>
@@ -46,6 +47,7 @@ function SourceRow({ id, name, estimate, rollover }: { id: number; name: string;
       <span style={{ flex: 1 }} onBlur={() => db.sources.update(id, { estimate: parseAmount(e) })}><MoneyInput value={e} onChange={setE} label="Estimation" /></span>
       <button className="link icon-btn" style={{ color: 'var(--pink)' }} aria-label={`Supprimer ${name}`} onClick={async () => {
         if (await db.txs.where('kind').equals('income').filter((t) => t.sourceId === id).count()) return toast('Cette source a déjà des revenus enregistrés.', 'warn')
+        if (!confirm(`Supprimer la source ${name} ? Son estimation ne comptera plus dans ton budget.`)) return
         db.sources.delete(id)
       }}>×</button>
       <label className="check" style={{ width: '100%', fontSize: 14 }}>
@@ -87,11 +89,11 @@ function BackupList({ list, busy, run, onDone }: { list: Backup[]; busy: string 
         <li key={b.id} className="row st" style={{ ['--i' as string]: i }}>
           <span className="main">
             <span className="title" style={{ display: 'block' }}>{new Date(b.modifiedTime).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</span>
-            <span className="meta">{b.safety ? 'Copie faite avant une restauration · ' : ''}{b.txs != null ? `${b.txs} opérations · ` : ''}{Math.max(1, Math.round(b.size / 1024))} Ko</span>
+            <span className="meta">{b.safety ? 'Copie faite avant une restauration · ' : ''}{b.txs != null ? `${plural(b.txs, 'opération')} · ` : ''}{Math.max(1, Math.round(b.size / 1024))} Ko</span>
           </span>
           <button className="btn small ghost" disabled={!!busy} onClick={async () => {
             const here = await db.txs.count()
-            if (!confirm(`Remplacer les données de cet appareil (${here} opérations) par cette sauvegarde${b.txs != null ? ` (${b.txs} opérations)` : ''} ?\n\nL’état actuel est d’abord copié dans ton Drive, tu pourras revenir en arrière.`)) return
+            if (!confirm(`Remplacer les données de cet appareil (${plural(here, 'opération')}) par cette sauvegarde${b.txs != null ? ` (${plural(b.txs, 'opération')})` : ''} ?\n\nL’état actuel est d’abord copié dans ton Drive, tu pourras revenir en arrière.`)) return
             run('Restauration…', async () => { await restore(b); onDone(); toast('Sauvegarde restaurée.') })
           }}>Restaurer</button>
         </li>
@@ -198,6 +200,7 @@ export function Settings({ onRestart, onImport }: { onRestart: () => void; onImp
         a.download = name
         a.click()
         setTimeout(() => URL.revokeObjectURL(a.href), 2000)
+        toast(`Fichier ${name} enregistré dans tes téléchargements.`)
       }
       await setKV('lastExport', Date.now())
     } catch (e) {
@@ -206,10 +209,12 @@ export function Settings({ onRestart, onImport }: { onRestart: () => void; onImp
   }
   async function doImport(f: File) {
     try {
-      const json = JSON.parse(await f.text())
+      let json: unknown
+      try { json = JSON.parse(await f.text()) } catch { throw new Error('Fichier illisible : choisis un fichier de sauvegarde Zeni (.json).') }
+      checkBackup(json) // on vérifie le fichier avant de demander quoi que ce soit
       const file = backupSummary(json)
       const here = await db.txs.count()
-      if (!confirm(`Remplacer les données de cet appareil (${here} opérations) par celles du fichier (${file.txs} opérations) ?`)) return
+      if (!confirm(`Remplacer les données de cet appareil (${plural(here, 'opération')}) par celles du fichier (${plural(file.txs, 'opération')}) ?`)) return
       await importAll(json)
       toast('Sauvegarde restaurée.')
     } catch (e) {

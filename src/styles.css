@@ -124,19 +124,19 @@ p { margin: 0 0 var(--s3); }
 .lg-dash { border-top: 1px dashed var(--muted); }
 
 /* ── Blocs ──────────────────────────────────── */
-.panel { background: rgb(21 16 41 / .55); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); border-radius: var(--r-md); padding: var(--s4); }
+.panel { background: rgb(21 16 41 / .72); border-radius: var(--r-md); padding: var(--s4); }
 .pending {
   margin-top: var(--s5);
   border: 1px dashed rgb(255 200 87 / .6);
   border-radius: var(--r-md);
-  background: rgb(13 10 28 / .45); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
+  background: rgb(13 10 28 / .68);
   padding: var(--s3) var(--s4);
   display: flex; align-items: center; justify-content: space-between; gap: var(--s3);
 }
 .pending .t { color: var(--amber); font-weight: 650; }
 .pending .d { color: var(--muted); font-size: 14px; }
 
-.alert { margin-top: var(--s4); border-radius: var(--r-md); padding: var(--s3) var(--s4); background: rgb(60 14 44 / .75); backdrop-filter: blur(8px); color: #ffd1e5; }
+.alert { margin-top: var(--s4); border-radius: var(--r-md); padding: var(--s3) var(--s4); background: rgb(60 14 44 / .86); color: #ffd1e5; }
 
 /* ── Listes ─────────────────────────────────── */
 .list { list-style: none; margin: 0; padding: 0; }
@@ -226,7 +226,7 @@ button.row:active { transform: scale(.985); background: rgb(30 24 56 / .6); }
 .nav {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
   padding-bottom: env(safe-area-inset-bottom);
-  background: rgb(13 10 28 / .92); backdrop-filter: blur(12px);
+  background: rgb(13 10 28 / .95);
   border-top: 1px solid var(--ink-3);
 }
 .nav-in { max-width: 520px; margin: 0 auto; height: var(--nav-h); display: grid; grid-template-columns: repeat(5, 1fr); align-items: center; }
@@ -264,7 +264,7 @@ button.row:active { transform: scale(.985); background: rgb(30 24 56 / .6); }
 @keyframes ring { from { transform: scale(1); opacity: .9; } to { transform: scale(2.6); opacity: 0; } }
 
 /* ── Feuille (bottom sheet) ─────────────────── */
-.scrim { position: fixed; inset: 0; background: rgb(5 3 12 / .7); z-index: 30; animation: fade .25s ease-out; backdrop-filter: blur(3px); }
+.scrim { position: fixed; inset: 0; background: rgb(5 3 12 / .78); z-index: 30; animation: fade .25s ease-out; }
 .scrim.closing { animation: fade-out .23s ease-in forwards; }
 .sheet {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 31; max-height: 94dvh; overflow: auto;
@@ -418,10 +418,12 @@ body::before {
 .icon-btn { min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; font-size: 20px; }
 
 /* bouton de validation toujours visible en bas de la feuille */
-.sheet-foot { position: sticky; bottom: 0; margin: var(--s3) calc(-1 * var(--s4)) 0; padding: var(--s3) var(--s4) var(--s2); background: linear-gradient(to top, var(--ink-2) 80%, transparent); z-index: 2; }
+.sheet-foot { position: sticky; bottom: 0; margin: var(--s3) calc(-1 * var(--s4)) 0; padding: var(--s3) var(--s4) calc(var(--s4) + env(safe-area-inset-bottom)); background: linear-gradient(to top, var(--ink-2) 80%, transparent); z-index: 2; }
 .foot-hint { margin: var(--s2) 0 0; text-align: center; font-size: 14px; color: var(--muted); }
 .danger-link { display: block; margin: var(--s4) auto 0; min-height: 44px; color: var(--pink); }
 
 /* feuille ouverte : le message s'affiche en haut et ne capte pas les touchers (il ne cache plus le bouton du bas) */
 body:has(.sheet) .toast { bottom: auto; top: calc(var(--sat) + 12px); pointer-events: none; z-index: 40; }
 @media (prefers-reduced-motion: reduce) { .add-ring { display: none; } }
+/* animation de la bande défilante en pause sous une feuille */
+body:has(> .sheet) .tape-in { animation-play-state: paused; }

@@ -87,14 +87,14 @@ export function AddSheet({ preset, onClose }: { preset?: AddPreset; onClose: () 
   }
 
   const busy = useRef(false)
-  // retrait : pas plus que le solde du pot (en modification, l'ancien retrait est rendu au pot avant de comparer)
-  const overdraw = kind === 'saving' && withdraw && potBal != null &&
-    cents > potBal + (editing && preset?.kind === 'saving' && (preset.amount ?? 0) < 0 && preset.potId === potId ? -(preset.amount ?? 0) : 0)
+  // retrait : pas plus que le solde du pot. En modification, on retire d'abord l'ancienne opération du solde.
+  const before = editing && preset?.kind === 'saving' && preset.potId === potId ? (preset.amount ?? 0) : 0
+  const overdraw = kind === 'saving' && withdraw && (potBal == null || cents > potBal - before)
   const valid =
     cents > 0 &&
     /^\d{4}-\d{2}-\d{2}$/.test(date) &&
     (kind !== 'expense' || (advance !== 'got' ? accountId != null : person.trim() !== '')) &&
-    (kind !== 'expense' || advance !== 'gave' || (person.trim() !== '' && friend > 0 && friend < cents)) &&
+    (kind !== 'expense' || advance !== 'gave' || (person.trim() !== '' && friend > 0 && friend <= cents)) &&
     (kind !== 'income' || sourceId != null) &&
     (kind !== 'saving' || potId != null) &&
     (kind !== 'transfer' || (accountId != null && toAccountId != null && accountId !== toAccountId)) &&
@@ -107,8 +107,9 @@ export function AddSheet({ preset, onClose }: { preset?: AddPreset; onClose: () 
       : kind === 'saving' && potId == null ? (pots.length ? 'Choisis un pot.' : 'Crée d’abord un pot dans l’onglet Épargne.')
       : kind === 'transfer' && (toAccountId == null || accountId === toAccountId) ? (accounts.length < 2 ? 'Il faut au moins deux comptes (Réglages).' : 'Choisis le compte de destination.')
       : kind === 'expense' && advance !== 'none' && !person.trim() ? 'Indique le prénom.'
-      : kind === 'expense' && advance === 'gave' && !(friend > 0 && friend < cents) ? 'Sa part doit être plus petite que le total.'
-      : overdraw ? `Le pot ne contient que ${eur(potBal ?? 0)}.`
+      : kind === 'expense' && advance === 'gave' && !(friend > 0 && friend <= cents) ? 'Indique sa part (au plus le total).'
+      : kind !== 'transfer' && accountId == null && !(kind === 'expense' && advance === 'got') ? 'Ajoute d’abord un compte dans Réglages.'
+      : overdraw ? (potBal == null ? 'Calcul du solde du pot…' : `Le pot ne contient que ${eur(potBal - before)}.`)
       : null
 
   async function save() {
@@ -140,17 +141,18 @@ export function AddSheet({ preset, onClose }: { preset?: AddPreset; onClose: () 
     await db.transaction('rw', db.txs, db.ious, async () => {
       // une avance déjà remboursée le reste quand on modifie la dépense
       const old = preset?.iouId ? await db.ious.get(preset.iouId) : undefined
-      const wasSettled = old?.settled ?? false
       if (preset?.iouId) await db.ious.delete(preset.iouId)
       if (kind === 'expense' && advance !== 'none' && !refund) {
+        const direction = advance === 'gave' ? 'me' : 'them'
+        const amount = advance === 'gave' ? friend : cents
+        // ce qui était déjà remboursé reste acquis, dans le même sens et sans dépasser le nouveau montant
+        const same = old?.direction === direction
+        const paid = same ? Math.min(old!.paid ?? (old!.settled ? old!.amount : 0), amount) : 0
         base.iouId = await db.ious.add({
-          person: person.trim(),
-          direction: advance === 'gave' ? 'me' : 'them',
-          amount: advance === 'gave' ? friend : cents,
-          date,
+          person: person.trim(), direction, amount, date,
           note: label.trim() || categories.find((c) => c.id === categoryId)?.name,
-          settled: wasSettled,
-          paid: old?.paid,
+          settled: same && (old!.settled || paid >= amount),
+          paid: paid || undefined,
         })
       }
       if (editing) await db.txs.put({ ...base, id: preset!.id })
@@ -175,7 +177,8 @@ export function AddSheet({ preset, onClose }: { preset?: AddPreset; onClose: () 
 
   const title = editing ? 'Modifier' : 'Ajouter'
   return (
-    <Sheet title={title} onClose={onClose} closeRef={closeRef}>
+    <Sheet title={title} onClose={onClose} closeRef={closeRef}
+      canClose={() => (amt === toInput(Math.abs(preset?.amount ?? 0)) && label === (preset?.label ?? '')) || confirm('Abandonner cette saisie ?')}>
       <Seg label="Type">
         {KINDS.map((x) => (
           <button key={x.k} aria-pressed={kind === x.k} onClick={() => setKind(x.k)}>{x.label}</button>
@@ -262,13 +265,17 @@ export function AddSheet({ preset, onClose }: { preset?: AddPreset; onClose: () 
       {!(kind === 'expense' && advance === 'got') && (
         <div className={kind === 'transfer' ? 'grid2' : ''}>
           <label className="field"><span>{kind === 'transfer' ? 'De' : kind === 'income' ? 'Arrivé sur' : kind === 'saving' && withdraw ? 'Revenu sur' : 'Compte'}</span>
-            <select className="input" value={accountId ?? ''} onChange={(e) => setAccountId(Number(e.target.value))}>
+            <select className="input" value={accountId ?? ''} onChange={(e) => {
+              const id = Number(e.target.value)
+              setAccountId(id)
+              if (toAccountId === id) setToAccountId(undefined) // « Vers » ne peut pas être le même compte
+            }}>
               {accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
             </select>
           </label>
           {kind === 'transfer' && (
             <label className="field"><span>Vers</span>
-              <select className="input" value={toAccountId ?? ''} onChange={(e) => setToAccountId(Number(e.target.value))}>
+              <select className="input" value={toAccountId != null && toAccountId !== accountId ? toAccountId : ''} onChange={(e) => setToAccountId(Number(e.target.value))}>
                 <option value="" disabled>Choisir</option>
                 {accounts.filter((a) => a.id !== accountId).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
               </select>

@@ -111,7 +111,8 @@ export function classify(row: StatementRow, owner: string, rules: Rules): Propos
   // règle apprise dans le même sens ; les anciennes règles sans sens ne valent que pour dépense (sortie) / remboursement (entrée)
   const old = rules[key]
   const learned = rules[ruleKey(key, row.amount)] ??
-    (old && ((old.kind === 'expense' && row.amount < 0) || (old.kind === 'refund' && row.amount > 0)) ? old : undefined)
+    (old && ((old.kind === 'expense' && row.amount < 0) || (old.kind === 'refund' && row.amount > 0) ||
+      old.kind === 'skip' || (old.kind === 'saving' && row.amount < 0)) ? old : undefined)
   if (learned) {
     return { ...base, kind: learned.kind, category: learned.category, potId: learned.potId, learned: true, why: 'Comme la dernière fois' }
   }

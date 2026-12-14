@@ -3,7 +3,9 @@ const fmt = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' 
 const fmt0 = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 })
 
 export const eur = (cents: number) => fmt.format(cents / 100)
-export const eur0 = (cents: number) => fmt0.format(Math.round(cents / 100) || 0) // jamais « -0 € »
+/** « 1 opération », « 3 opérations » */
+export const plural = (n: number, word: string) => `${n} ${word}${Math.abs(n) > 1 ? 's' : ''}`
+export const eur0 = (cents: number) => fmt0.format(Math.floor(cents / 100) || 0) // vers le bas : jamais un reste plus grand que la réalité, ni « -0 € »
 
 export function parseAmount(s: string): number {
   let t = s.replace(/[\s\u202f\u00a0€]/g, '')

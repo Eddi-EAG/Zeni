@@ -162,6 +162,8 @@ export function Backdrop({ curves: showCurves = true }: { curves?: boolean }) {
 
     function frame(t: number) {
       raf = requestAnimationFrame(frame)
+      // 30 images/s suffisent pour un fond qui défile lentement (moitié moins de batterie)
+      if (t - last < 32) return
       const dt = Math.max(0, Math.min(0.1, (t - last) / 1000))
       last = t
       boost *= Math.pow(0.3, dt)
@@ -179,9 +181,10 @@ export function Backdrop({ curves: showCurves = true }: { curves?: boolean }) {
       draw()
     }
 
+    // en pause quand l'appli est cachée ou qu'une feuille recouvre l'écran
     function onVisibility() {
       cancelAnimationFrame(raf)
-      if (!document.hidden && !reduce) {
+      if (!document.hidden && !reduce && !document.querySelector('body > .sheet')) {
         last = performance.now()
         raf = requestAnimationFrame(frame)
       }
@@ -191,12 +194,15 @@ export function Backdrop({ curves: showCurves = true }: { curves?: boolean }) {
     draw()
     window.addEventListener('resize', resize)
     document.addEventListener('visibilitychange', onVisibility)
+    const mo = new MutationObserver(onVisibility)
+    mo.observe(document.body, { childList: true })
     onVisibility()
     return () => {
       off()
       cancelAnimationFrame(raf)
       window.removeEventListener('resize', resize)
       document.removeEventListener('visibilitychange', onVisibility)
+      mo.disconnect()
     }
   }, [])
 

@@ -19,7 +19,14 @@ export function Ious({ today }: { today: string }) {
 
   // regroupé par personne
   const people = new Map<string, Iou[]>()
-  for (const i of open) people.set(i.person, [...(people.get(i.person) ?? []), i])
+  // « Paul » et « paul » : la même personne
+  const names = new Map<string, string>()
+  for (const i of open) {
+    const k = i.person.trim().toLocaleLowerCase('fr')
+    if (!names.has(k)) names.set(k, i.person.trim())
+    const name = names.get(k)!
+    people.set(name, [...(people.get(name) ?? []), i])
+  }
 
   async function settle(i: Iou) {
     if (leaving != null) return
@@ -52,7 +59,7 @@ export function Ious({ today }: { today: string }) {
         return (
           <section key={person}>
             <div className="day-head st" style={stagger(n++)}><span style={{ color: 'var(--text)', fontWeight: 700 }}>{person}</span>
-              <span className="num" style={{ color: net >= 0 ? 'var(--amber)' : 'var(--text)' }}>{net >= 0 ? `te doit ${eur(net)}` : `tu lui dois ${eur(-net)}`}</span>
+              <span className="num" style={{ color: net >= 0 ? 'var(--amber)' : 'var(--text)' }}>{net === 0 ? 'quittes' : net > 0 ? `te doit ${eur(net)}` : `tu lui dois ${eur(-net)}`}</span>
             </div>
             <ul className="list">
               {list.map((i) => (
@@ -76,9 +83,13 @@ export function Ious({ today }: { today: string }) {
         <ul className="list">
           {ious.filter((i) => i.settled).map((i) => (
             <li key={i.id} className="row st">
-              <span className="main"><span className="title faint" style={{ display: 'block' }}>{i.person} · {i.note ?? ''}</span><span className="meta">{dayLabel(i.date, today)}</span></span>
+              <span className="main"><span className="title faint" style={{ display: 'block' }}>{i.person}{i.note ? ` · ${i.note}` : ''}</span><span className="meta">{dayLabel(i.date, today)}</span></span>
               <span className="amt tr">{eur(i.amount)}</span>
-              <button className="link" onClick={() => db.ious.update(i.id!, { settled: false })}>Rouvrir</button>
+              {/* rouvrir remet tout le montant à rembourser */}
+              <button className="link" onClick={() => db.ious.update(i.id!, { settled: false, paid: undefined })}>Rouvrir</button>
+              <button className="link icon-btn" style={{ color: 'var(--pink)' }} aria-label={`Supprimer l’avance de ${i.person}`} onClick={() => {
+                if (confirm(`Supprimer définitivement cette avance (${i.person}, ${eur(i.amount)}) ?`)) { db.ious.delete(i.id!); toast('Avance supprimée.') }
+              }}>×</button>
             </li>
           ))}
         </ul>

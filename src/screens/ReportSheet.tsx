@@ -23,7 +23,10 @@ async function loadReport(month: string, today: string) {
   const leftovers: number[] = []
   for (const m of done) {
     const has = await db.txs.where('month').equals(m).count()
-    if (has) leftovers.push((await loadBudget(m, endOf(m))).result.monthLeft)
+    if (!has) continue
+    // la proposition d'épargne ne se fonde que sur des mois dont les revenus ont vraiment été notés
+    const r = m === month ? result : (await loadBudget(m, endOf(m))).result
+    if (r.pending === 0) leftovers.push(r.monthLeft)
   }
   const raised = (await getKV<string | null>('lastSavingsRaise', null)) === month
   return { current, result, monthTxs, prevTxs, prev2Txs, pots, balances, leftovers, raised }
@@ -70,7 +73,7 @@ export function ReportSheet({ month, today, onClose }: { month: string; today: s
       </section>
 
       <div className="panel totals st" style={stagger(1)}>
-        <div><span>Revenus</span><span className="num">{eur(r.income)}</span></div>
+        <div><span>{r.pending > 0 ? (current ? 'Revenus (dont attendus)' : 'Revenus (estimés, non notés)') : 'Revenus'}</span><span className="num">{eur(r.income)}</span></div>
         <div><span>Charges fixes</span><span className="num">−{eur(r.charges)}</span></div>
         <div><span>Épargne prévue</span><span className="num">−{eur(r.savings)}</span></div>
         {r.fromSavings > 0 && <div><span>Repris de l’épargne</span><span className="num">+{eur(r.fromSavings)}</span></div>}
@@ -156,10 +159,12 @@ export function ReportSheet({ month, today, onClose }: { month: string; today: s
             <p>C’est fait : ton épargne a été augmentée à partir de ce bilan.</p>
           ) : idea.raise > 0 && target ? (
             <>
-              <p>Sur {leftovers.length > 1 ? `tes ${leftovers.length} derniers mois` : 'ce mois'}, il t’est resté en moyenne {eur(sum(leftovers) / leftovers.length)}.
+              <p>{leftovers.length > 1 ? `Sur tes ${leftovers.length} derniers mois, il t’est resté en moyenne ${eur(sum(leftovers) / leftovers.length)}.` : `Ce mois, il t’est resté ${eur(leftovers[0])}.`}
                 Tu pourrais mettre <b className="num">{eur(idea.raise)}</b> de plus par mois sur <b>{target.name}</b>, et garder l’autre moitié comme marge.</p>
               <button className="btn block" onClick={applyIdea}>Passer {target.name} à {eur(target.monthly + idea.raise)} par mois</button>
             </>
+          ) : leftovers.length === 0 ? (
+            <p>Note tes vrais revenus de ce mois (onglet + → Revenu) pour avoir une proposition fiable.</p>
           ) : over || idea.leftover < 0 ? (
             <p>Ce mois a débordé : garde ton épargne prévue telle quelle et regarde les catégories qui ont le plus augmenté.</p>
           ) : (
