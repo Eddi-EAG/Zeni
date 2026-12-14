@@ -113,3 +113,17 @@ describe('règles apprises et identifiants', () => {
     expect(importKeyOf({ date: '2026-11-03', amount: -1250, balance: 10000 })).toBe('tr:2026-11-03:-1250:10000')
   })
 })
+
+describe('aucun IBAN gardé', () => {
+  it('retire l’IBAN des anciens identifiants dans une sauvegarde', async () => {
+    const { stripIbans } = await import('../../db')
+    const txt = JSON.stringify({ txs: [{ importKey: 'tr:FR7612345678901234567890123:2026-11-03:-1250:10000' }], kv: [{ key: 'importSeen', value: ['tr:DE89370400440532013000:2026-11-04:500:9000', 'tr:2026-11-05:1:2'] }] })
+    const out = stripIbans(txt)
+    expect(out).not.toMatch(/FR76|DE89/)
+    expect(out).toContain('"tr:2026-11-03:-1250:10000"')
+    expect(out).toContain('"tr:2026-11-05:1:2"')
+  })
+  it('un libellé fait seulement d’un IBAN ne le garde pas', () => {
+    expect(cleanLabel('FR76 3000 6000 0112 3456 7890 189')).not.toMatch(/\d{4}/)
+  })
+})

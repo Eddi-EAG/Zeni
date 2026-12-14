@@ -7,7 +7,7 @@
  */
 import Dexie from 'dexie'
 import { useSyncExternalStore } from 'react'
-import { backupSummary, exportAll, importAll } from '../db'
+import { backupSummary, exportAll, importAll, stripIbans } from '../db'
 import { todayISO } from './dates'
 import { isNative } from './native'
 import { toast } from '../ui/kit'
@@ -195,6 +195,7 @@ export function backupNow(force = false) {
         for (const old of daily.slice(KEEP - 1)) await call(`/files/${old.id}`, { method: 'DELETE' }).catch(() => {})
       }
       ls.set(LS.last, String(Date.now())); ls.set(LS.error, null)
+      if (!localStorage.getItem(SCRUBBED)) scrubOldBackups().catch(() => {})
       if (generation === gen) ls.set(LS.dirty, null)
       else schedule() // modifié pendant l'envoi : on renverra
       changed()
@@ -207,6 +208,20 @@ export function backupNow(force = false) {
     } finally { running = null }
   })()
   return running
+}
+
+/**
+ * Une fois : les sauvegardes Drive faites par les anciennes versions contenaient l'IBAN dans les
+ * identifiants d'import. On les réécrit sans (le contenu reste identique par ailleurs).
+ */
+const SCRUBBED = 'zeni.drive.ibanScrubbed'
+async function scrubOldBackups() {
+  for (const b of await listBackups()) {
+    const text = await (await call(`/files/${b.id}?alt=media`)).text()
+    const clean = stripIbans(text)
+    if (clean !== text) await call(`/files/${b.id}?uploadType=media`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: clean }, UPLOAD)
+  }
+  localStorage.setItem(SCRUBBED, '1')
 }
 
 /** Sauvegarde : si le Drive a nettement plus d'opérations que cet appareil, on demande avant d'écraser. */
@@ -249,16 +264,23 @@ export async function restore(b: Backup) {
     throw e
   }
   const current = await exportAll()
-  if (current.data.txs.length > 0) {
+  if (current.data.txs.length > 0) try {
     const stamp = new Date().toISOString().slice(0, 16).replace(':', 'h')
     await upload(`zeni-avant-restauration-${stamp}.json`, JSON.stringify(current), current.data.txs.length)
     // on garde les 5 dernières copies de sécurité
     const safety = (await listBackups()).filter((f) => f.safety)
     for (const old of safety.slice(5)) await call(`/files/${old.id}`, { method: 'DELETE' }).catch(() => {})
+  } catch (e) {
+    // sans copie de sécurité, on ne restaure pas
+    if (ls.get(LS.dirty) === '1') schedule()
+    throw e
   }
   silent = true
   try {
     await importAll(json)
+  } catch (e) {
+    if (ls.get(LS.dirty) === '1') schedule() // rien n'a changé : la sauvegarde auto reprend
+    throw e
   } finally { silent = false }
   // l'appareil a maintenant exactement le contenu de la sauvegarde : rien à renvoyer
   generation++

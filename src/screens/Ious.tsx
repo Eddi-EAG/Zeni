@@ -35,7 +35,7 @@ export function Ious({ today }: { today: string }) {
     buzz([12, 50, 12])
     await new Promise((r) => setTimeout(r, reducedMotion() ? 0 : 420))
     setLeaving(null)
-    await db.ious.update(i.id!, { settled: true })
+    await db.ious.update(i.id!, { settled: true, paid: i.amount })
     toast(i.direction === 'me' ? `${i.person} t’a remboursé. Ça ne compte pas comme un revenu.` : `Remboursé à ${i.person}.`)
   }
 

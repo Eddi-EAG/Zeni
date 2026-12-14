@@ -88,11 +88,12 @@ export function History({ today, onOpen, onImport, onReport }: { today: string; 
         const c = categories.find((x) => x.id === t.categoryId)?.name ?? ''
         const p = pots.find((x) => x.id === t.potId)?.name ?? ''
         const s = sources.find((x) => x.id === t.sourceId)?.name ?? ''
+        const a = accounts.filter((x) => x.id === t.accountId || x.id === t.toAccountId).map((x) => x.name).join(' ')
         const amt = (Math.abs(t.amount) / 100).toFixed(2)
-        return norm(`${t.label ?? ''} ${c} ${p} ${s} ${amt} ${amt.replace('.', ',')}`).includes(needle)
+        return norm(`${t.label ?? ''} ${c} ${p} ${s} ${a} ${amt} ${amt.replace('.', ',')}`).includes(needle)
       })
       .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt)
-  }, [txs, filter, catId, q, categories, pots, sources])
+  }, [txs, filter, catId, q, categories, pots, sources, accounts])
 
   const byDay = new Map<string, Tx[]>()
   for (const t of shown) byDay.set(t.date, [...(byDay.get(t.date) ?? []), t])

@@ -66,9 +66,9 @@ export function Home({ today, onAdd, onReport }: { today: string; onAdd: (p?: Ad
           <span className="go" aria-hidden="true">↓</span>
         </button>
       )}
-      {drive.linked && drive.dirty && (!drive.lastBackup || Date.now() - drive.lastBackup > 86400000) && (
+      {drive.linked && drive.dirty && (!drive.lastBackup || Date.now() - drive.lastBackup > 86400000 || drive.error) && (
         <button className="report-card st" onClick={() => backupWithCheck().catch((e) => toast(e instanceof Error ? e.message : 'Échec.', 'warn'))}>
-          <span><b>Sauvegarde Drive à faire</b>Dernière : {ago(drive.lastBackup)}{drive.error ? ' (le dernier essai a échoué)' : ''}. Touche pour sauvegarder.</span>
+          <span><b>Sauvegarde Drive à faire</b>Dernière : {ago(drive.lastBackup)}. {drive.error ?? 'Touche pour sauvegarder.'}</span>
           <span className="go" aria-hidden="true">↑</span>
         </button>
       )}
@@ -116,7 +116,7 @@ export function Home({ today, onAdd, onReport }: { today: string; onAdd: (p?: Ad
       <h2>Le mois en clair</h2>
       <div className="panel totals st" style={stagger(3)}>
         <div><span>Revenus{r.pending ? ' (dont prévus)' : ''}</span><span className="num">{eur(r.income)}</span></div>
-        <div><span className="muted">Charges fixes</span><span className="num muted">−{eur(r.charges)}</span></div>
+        <div><span className="muted">Charges fixes</span><span className="num muted">{r.charges ? '−' : ''}{eur(r.charges)}</span></div>
         <div><span style={{ color: 'var(--cyan)' }}>Épargne mise de côté</span><span className="num" style={{ color: 'var(--cyan)' }}>−{eur(r.savings)}</span></div>
         {r.fromSavings > 0 && <div><span className="muted">Repris de l’épargne</span><span className="num muted">+{eur(r.fromSavings)}</span></div>}
         <div className="sum"><span>Budget libre</span><span className="num">{eur(r.free)}</span></div>

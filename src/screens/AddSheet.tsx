@@ -47,7 +47,7 @@ export function AddSheet({ preset, onClose }: { preset?: AddPreset; onClose: () 
   const [friendPart, setFriendPart] = useState('')
   /** Solde du pot choisi (pour ne pas retirer plus que ce qu'il contient). */
   const [potBal, setPotBal] = useState<number | null>(null)
-  useEffect(() => { if (potId != null) potBalances().then((m) => setPotBal(m.get(potId) ?? 0)); else setPotBal(null) }, [potId])
+  useEffect(() => { setPotBal(null); if (potId != null) potBalances().then((m) => setPotBal(m.get(potId) ?? 0)); else setPotBal(null) }, [potId])
 
   // compte par défaut
   useEffect(() => {
@@ -73,7 +73,7 @@ export function AddSheet({ preset, onClose }: { preset?: AddPreset; onClose: () 
   const incomeMonth = month ?? suggestedMonth
 
   const cents = parseAmount(amt)
-  const friend = advance === 'gave' ? Math.min(parseAmount(friendPart), cents) : 0
+  const friend = advance === 'gave' ? parseAmount(friendPart) : 0
 
   function press(k: string) {
     setAmt((s) => {
@@ -151,7 +151,7 @@ export function AddSheet({ preset, onClose }: { preset?: AddPreset; onClose: () 
         base.iouId = await db.ious.add({
           person: person.trim(), direction, amount, date,
           note: label.trim() || categories.find((c) => c.id === categoryId)?.name,
-          settled: same && (old!.settled || paid >= amount),
+          settled: same && paid >= amount, // part augmentée : il reste quelque chose à rembourser
           paid: paid || undefined,
         })
       }

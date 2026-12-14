@@ -74,7 +74,7 @@ export function ReportSheet({ month, today, onClose }: { month: string; today: s
 
       <div className="panel totals st" style={stagger(1)}>
         <div><span>{r.pending > 0 ? (current ? 'Revenus (dont attendus)' : 'Revenus (estimés, non notés)') : 'Revenus'}</span><span className="num">{eur(r.income)}</span></div>
-        <div><span>Charges fixes</span><span className="num">−{eur(r.charges)}</span></div>
+        <div><span>Charges fixes</span><span className="num">{r.charges ? '−' : ''}{eur(r.charges)}</span></div>
         <div><span>Épargne prévue</span><span className="num">−{eur(r.savings)}</span></div>
         {r.fromSavings > 0 && <div><span>Repris de l’épargne</span><span className="num">+{eur(r.fromSavings)}</span></div>}
         <div className="sum"><span>Budget libre</span><span className="num">{eur(r.free)}</span></div>

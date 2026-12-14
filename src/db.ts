@@ -122,20 +122,24 @@ export function checkBackup(json: unknown) {
 
 export async function importAll(json: unknown) {
   const j = checkBackup(json)
+  // une ancienne sauvegarde peut encore contenir des IBAN dans les identifiants d'import : on les retire avant d'écrire
+  const data = JSON.parse(stripIbans(JSON.stringify(j.data))) as Record<string, unknown[]>
   await db.transaction('rw', TABLES.map((t) => db.table(t)), async () => {
     for (const t of TABLES) {
       await db.table(t).clear()
-      if (j.data![t].length) await db.table(t).bulkAdd(j.data![t])
+      if (data[t].length) await db.table(t).bulkAdd(data[t])
     }
   })
   catInit = null
-  await scrubImportKeys() // une ancienne sauvegarde peut encore contenir des IBAN
 }
 
 /**
  * Une fois : retire l'IBAN des identifiants d'import (opérations et lignes déjà vues).
  * Les anciennes versions l'y mettaient ; on ne veut le garder nulle part.
  */
+/** Retire l'IBAN de tous les identifiants « tr:IBAN:date:… » d'un texte (sauvegarde entière). */
+export const stripIbans = (text: string) => text.replace(/"tr:[A-Z0-9]+:(?=\d{4}-\d{2}-\d{2}:)/g, '"tr:')
+
 export async function scrubImportKeys() {
   const strip = (k: string) => k.replace(/^tr:[A-Z0-9]*:(?=\d{4}-\d{2}-\d{2}:)/, 'tr:')
   await db.transaction('rw', db.txs, db.kv, async () => {

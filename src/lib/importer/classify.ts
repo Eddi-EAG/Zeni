@@ -77,17 +77,20 @@ export function cleanLabel(desc: string) {
     .replace(/\s*\*\s*/g, ' ')
   const words = s.split(/\s+/).filter((w) => w && !/\d{2,}/.test(w) && !/^[A-Z]?\d$/.test(w)) // références et codes
   s = words.filter((w, i) => w.toUpperCase() !== words[i - 1]?.toUpperCase()).join(' ').trim() // « BITSTACK BITSTACK »
-  if (!s) return desc.trim()
+  if (!s) return desc.replace(IBAN_RE, '').trim() || 'Virement' // jamais d'IBAN dans un libellé
   // tout en majuscules → Majuscule Initiale (sans toucher l'apostrophe : « Captain's »)
   return s === s.toUpperCase() ? s.toLowerCase().replace(/(^|[\s./-])([a-zà-ü])/g, (_, a, b) => a + b.toUpperCase()) : s
 }
 
 /** Clé de commerçant pour retenir tes choix : deux premiers mots, sans codes. */
+/** Un IBAN (FR76 1234 …, avec ou sans espaces). */
+const IBAN_RE = /\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){2,7}(?:\s?[A-Z0-9]{1,4})?\b/g
+
 export function merchantKey(desc: string) {
   const words = cleanLabel(desc).toUpperCase().replace(/[^A-Z0-9À-Ü&' ]/g, ' ').split(/\s+/).filter((w) => w && !/\d/.test(w))
   // les petits codes en fin de libellé (« BITSTACK FC », « BITSTACK DC ») changent d'une fois à l'autre
   const keep = [words[0], ...words.slice(1).filter((w) => w.length > 2)].filter(Boolean)
-  return keep.slice(0, 2).join(' ') || desc.toUpperCase().slice(0, 20)
+  return keep.slice(0, 2).join(' ') || desc.replace(IBAN_RE, '').toUpperCase().slice(0, 20)
 }
 
 const has = (text: string, words: string[]) => words.some((w) => text.includes(w))
