@@ -1,6 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#0d0a1c"/>
-  <defs><filter id="g" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="14"/></filter></defs>
-  <path d="M150 160h212L150 352h212" fill="none" stroke="#4dffb4" stroke-width="40" stroke-linecap="round" stroke-linejoin="round" filter="url(#g)" opacity=".8"/>
-  <path d="M150 160h212L150 352h212" fill="none" stroke="#d9ffee" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+  <defs>
+    <radialGradient id="a" cx="96" cy="8" r="60" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#ffc8e6"/><stop offset="1" stop-color="#ffc8e6" stop-opacity="0"/></radialGradient>
+    <radialGradient id="b" cx="4" cy="50" r="58" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#c8c1ff"/><stop offset="1" stop-color="#c8c1ff" stop-opacity="0"/></radialGradient>
+    <radialGradient id="c" cx="70" cy="106" r="50" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#b8e6ff"/><stop offset="1" stop-color="#b8e6ff" stop-opacity="0"/></radialGradient>
+    <linearGradient id="z" x1="40" y1="42" x2="68" y2="66" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#6a45f5"/><stop offset="1" stop-color="#e8559f"/></linearGradient>
+  </defs>
+  <rect width="108" height="108" fill="#efeaff"/>
+  <rect width="108" height="108" fill="url(#a)"/><rect width="108" height="108" fill="url(#b)"/><rect width="108" height="108" fill="url(#c)"/>
+  <path d="M41 42h26L41 66h26" fill="none" stroke="url(#z)" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

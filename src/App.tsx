@@ -16,6 +16,9 @@ import { Onboarding } from './screens/Onboarding'
 import { AddSheet, type AddPreset } from './screens/AddSheet'
 import { ImportSheet } from './screens/ImportSheet'
 import { ReportSheet } from './screens/ReportSheet'
+import { useSkin } from './skins/skin'
+import { SkinBackdrop } from './skins/SkinBackdrop'
+import { SkinPicker } from './skins/SkinPicker'
 
 type Tab = 'home' | 'history' | 'savings' | 'ious' | 'settings'
 const ORDER: Record<Tab, number> = { home: 0, history: 1, savings: 2, ious: 3, settings: 4 }
@@ -32,6 +35,9 @@ export default function App() {
   const [boom, setBoom] = useState(0)
   const [importing, setImporting] = useState(false)
   const [report, setReport] = useState<string | null>(null)
+  const [skinsOpen, setSkinsOpen] = useState(false)
+  const skin = useSkin()
+  const bg = (curves: boolean) => (skin === 'neon' ? <Backdrop curves={curves} /> : <SkinBackdrop key={skin} skin={skin} />)
   const openReport = (m: string) => { setReport(m); if (m < monthOf(today)) setKV('reportSeen', m) }
 
   useEffect(() => { ensureCategories(); scrubImportKeys() }, [])
@@ -70,7 +76,7 @@ export default function App() {
     // pendant l'assistant relancé, retour = l'annuler ; au tout premier lancement, retour = quitter
     back.current = () => { if (wizard) { setWizard(false); return true } return false }
   }
-  if (!onboarded || wizard) return <><Backdrop /><Onboarding onDone={() => { setWizard(false); setTab('home') }} onCancel={wizard ? () => setWizard(false) : undefined} /></>
+  if (!onboarded || wizard) return <>{bg(true)}<Onboarding onDone={() => { setWizard(false); setTab('home') }} onCancel={wizard ? () => setWizard(false) : undefined} /></>
 
   back.current = () => {
     if (closeTopSheet()) return true // toute feuille ouverte, même depuis un écran (pot, avance…), avec son animation
@@ -92,7 +98,7 @@ export default function App() {
 
   return (
     <>
-      <Backdrop curves={tab !== 'home'} />
+      {bg(tab !== 'home')}
       <main className={`app screen-in-${dir}`} key={tab}>
         {tab === 'home' && <Home today={today} onAdd={open} onReport={openReport} />}
         {tab === 'history' && <History today={today} onOpen={open} onImport={() => setImporting(true)} onReport={openReport} />}
@@ -120,10 +126,15 @@ export default function App() {
         style={{ position: 'fixed', top: 'calc(var(--sat) + 18px)', right: 'max(16px, calc(50% - 244px))', color: tab === 'settings' ? 'var(--text)' : 'var(--faint)', width: 28, height: 28, zIndex: 26 }}>
         {Icon.gear}
       </button>
+      <button className="link skin-btn" onClick={() => setSkinsOpen(true)} aria-label="Changer de skin"
+        style={{ position: 'fixed', top: 'calc(var(--sat) + 18px)', right: 'max(56px, calc(50% - 204px))', color: 'var(--faint)', width: 28, height: 28, zIndex: 26 }}>
+        {Icon.skin}
+      </button>
 
       {sheet && <AddSheet key={sheet.id ?? 'new'} preset={sheet} onClose={() => setSheet(null)} />}
       {report && <ReportSheet month={report} today={today} onClose={() => setReport(null)} />}
       {importing && <ImportSheet onClose={() => setImporting(false)} />}
+      {skinsOpen && <SkinPicker onClose={() => setSkinsOpen(false)} />}
       <ToastHost />
     </>
   )

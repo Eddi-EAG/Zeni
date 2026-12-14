@@ -2,8 +2,12 @@
 export type FxEvent = { type: 'spend'; amount: number } | { type: 'mood'; over: boolean }
 const subs = new Set<(e: FxEvent) => void>()
 
+let over = false
+
 export const fx = {
-  emit(e: FxEvent) { subs.forEach((f) => f(e)) },
+  emit(e: FxEvent) { if (e.type === 'mood') over = e.over; subs.forEach((f) => f(e)) },
+  /** Dernier état connu (dépassement ou non) : un fond qui apparaît (changement de skin) démarre dans la bonne couleur. */
+  get over() { return over },
   on(f: (e: FxEvent) => void) { subs.add(f); return () => { subs.delete(f) } },
 }
 

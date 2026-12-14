@@ -8,7 +8,7 @@ export function Odo({ text }: { text: string }) {
       {chars.map((ch, i) => {
         const k = chars.length - i // clé depuis la droite : les unités restent la même colonne
         return /\d/.test(ch) ? (
-          <span key={`d${k}`} className="col" style={{ transform: `translateY(${-Number(ch)}em)` }}>{DIGITS}</span>
+          <span key={`d${k}`} className="col" style={{ ['--y' as string]: `${-Number(ch)}em` }}>{DIGITS}</span>
         ) : (
           <span key={`c${k}${ch}`}>{ch}</span>
         )

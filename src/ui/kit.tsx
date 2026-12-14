@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProp
 import { createPortal } from 'react-dom'
 import { Odo } from './Odo'
 import { splitEur } from '../lib/money'
+import { useSkin } from '../skins/skin'
 
 /* ── Toast global ─────────────────────────── */
 type ToastMsg = { text: string; tone?: 'ok' | 'warn'; id: number }
@@ -208,11 +209,13 @@ export function Neon({ cents }: { cents: number }) {
     first.current = false
     el.classList.add('flicker')
   }, [cents])
+  // Lavande : chiffre en dégradé, qui ne peut pas rouler (le dégradé du texte ignore le masque des colonnes)
+  const plain = useSkin() === 'lavande'
   return (
     <div ref={ref} className={`neon ${cents < 0 ? 'over' : ''}`} role="text" aria-label={`${sign}${int},${dec} euros`}>
       <span>{sign}</span>
-      <Odo text={int} />
-      <span className="dec">,<Odo text={dec} /></span>
+      {plain ? <span>{int}</span> : <Odo text={int} />}
+      <span className="dec">,{plain ? dec : <Odo text={dec} />}</span>
       <span className="cur">€</span>
     </div>
   )
@@ -242,7 +245,8 @@ export const Icon = {
   people: <svg viewBox="0 0 24 24" {...P}><circle cx="9" cy="8" r="3" /><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6" /><path d="M16 5a3 3 0 0 1 0 6M18 14c2 .8 3 3 3 6" /></svg>,
   chart: <svg viewBox="0 0 24 24" {...P}><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>,
   upload: <svg viewBox="0 0 24 24" {...P}><path d="M12 3v12M7 8l5-5 5 5M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" /></svg>,
+  skin: <svg viewBox="0 0 24 24" {...P}><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5c0-4-4-7.4-9-7.4z" /><circle cx="7.5" cy="11" r="1.2" /><circle cx="10.5" cy="7" r="1.2" /><circle cx="15.5" cy="7.5" r="1.2" /></svg>,
   gear: <svg viewBox="0 0 24 24" {...P}><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></svg>,
 }
 
-export const catColor = (hue?: number) => (hue == null ? 'var(--faint)' : `hsl(${hue} 95% 64%)`)
+export const catColor = (hue?: number) => (hue == null ? 'var(--faint)' : `hsl(${hue} var(--cat-s, 95%) var(--cat-l, 64%))`)

@@ -13,6 +13,8 @@ import type { AddPreset } from './AddSheet'
 import { TxRow } from './History'
 import { ago, backupWithCheck, useDriveState } from '../lib/drive'
 import { downloadUpdate, useUpdate } from '../lib/update'
+import { useSkin } from '../skins/skin'
+import { GivreHero, LavandeHero, MosaiqueHero } from '../skins/heroes'
 
 export function Home({ today, onAdd, onReport }: { today: string; onAdd: (p?: AddPreset) => void; onReport: (month: string) => void }) {
   const month = monthOf(today)
@@ -27,6 +29,7 @@ export function Home({ today, onAdd, onReport }: { today: string; onAdd: (p?: Ad
   const pots = usePots() ?? []
   const drive = useDriveState()
   const update = useUpdate()
+  const skin = useSkin()
   const over = data ? data.result.todayLeft < 0 || data.result.monthLeft < 0 : false
   useEffect(() => { fx.emit({ type: 'mood', over }) }, [over])
 
@@ -45,6 +48,7 @@ export function Home({ today, onAdd, onReport }: { today: string; onAdd: (p?: Ad
         <span className="sub">{monthLabel(month)}</span>
       </header>
 
+      {skin === 'neon' && (
       <section className="hero" aria-label="Reste à dépenser">
         <div className="hero-label">{r.todayLeft >= 0 ? 'Tu peux encore dépenser aujourd’hui' : 'Dépassé aujourd’hui'}</div>
         <Neon cents={r.todayLeft} />
@@ -59,6 +63,10 @@ export function Home({ today, onAdd, onReport }: { today: string; onAdd: (p?: Ad
           </div>
         </div>
       </section>
+      )}
+      {skin === 'givre' && <GivreHero r={r} />}
+      {skin === 'lavande' && <LavandeHero r={r} today={today} />}
+      {skin === 'mosaique' && <MosaiqueHero r={r} today={today} onAdd={() => onAdd()} />}
 
       {update && (
         <button className="report-card update-card st" onClick={downloadUpdate}>
@@ -79,16 +87,16 @@ export function Home({ today, onAdd, onReport }: { today: string; onAdd: (p?: Ad
         </button>
       )}
 
-      <Ticker txs={sorted.slice(0, 12)} categories={categories} sources={sources} pots={pots} />
+      {(skin === 'neon' || skin === 'mosaique') && <Ticker txs={sorted.slice(0, 12)} categories={categories} sources={sources} pots={pots} />}
 
-      <section className="chart" aria-label="Le mois en graphique">
+      {skin === 'neon' && <section className="chart" aria-label="Le mois en graphique">
         <MarketChart data={{ free: r.free, baseline: r.baseline, days: r.days, today }} />
         <div className="chart-legend">
           <span><i className="lg-line" />reste</span>
           <span><i className="lg-dash" />idéal</span>
           <span className="num">{eur(r.daily > 0 ? r.daily : 0)}/j · {r.daysLeft} j restants</span>
         </div>
-      </section>
+      </section>}
 
       {r.free <= 0 && (
         <div className="alert">{r.income === 0

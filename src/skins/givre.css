@@ -1,0 +1,77 @@
+/* ═══════════ Skin « Givré sombre » ═══════════
+   Verre dépoli sur la nuit, taches de couleur qui dérivent. Rose → violet pour l'accent,
+   aqua pour ce qui rentre, lavande pour l'épargne. Animations douces et « ressort ». */
+[data-skin='givre'] {
+  --ink: #0e0f1a; --ink-2: #171827; --ink-3: #232539; --line: #30324f;
+  --text: #f1effa; --muted: #aaa6c4; --faint: #8b87a6;
+  --mint: #7ee0c3; --pink: #ff6a8d; --cyan: #b09cff; --amber: #ffc98a;
+  --accent: #c48bff; --g1: #ff6a8d; --g2: #7c5cff;
+  --card: rgb(255 255 255 / .06); --card-line: rgb(255 255 255 / .11); --row-line: rgb(255 255 255 / .06);
+  --ui: 'Plus Jakarta Sans Variable', system-ui, sans-serif;
+  --num: 'Plus Jakarta Sans Variable', system-ui, sans-serif;
+  --r-sm: 12px; --r-md: 18px; --r-lg: 26px;
+  --cat-s: 85%; --cat-l: 72%;
+}
+[data-skin='givre'] .num { letter-spacing: -.01em; font-weight: 650; }
+[data-skin='givre'] h2 { font-size: 15px; font-weight: 800; }
+[data-skin='givre'] .brand { font-size: 24px; }
+
+/* verre dépoli : le fond est déjà flou, un voile clair suffit (pas de backdrop-filter, coûteux sur un fond animé) */
+[data-skin='givre'] .glass { background: var(--card); border: 1px solid var(--card-line); }
+[data-skin='givre'] .app .list { background: var(--card); border: 1px solid var(--card-line); border-radius: 24px; padding: 2px 16px; }
+[data-skin='givre'] .row .dot { width: 34px; height: 34px; border-radius: 12px; box-shadow: inset 0 0 0 40px rgb(14 15 26 / .62); }
+
+/* le chiffre : se « dégivre » (flou → net) à l'ouverture et à chaque changement */
+[data-skin='givre'] .neon { font-family: var(--num); }
+[data-skin='givre'] .neon.flicker { animation: frost 1s cubic-bezier(.2, .9, .3, 1) 1; }
+@keyframes frost { from { filter: blur(12px); opacity: .15; transform: scale(.92); } 65% { filter: blur(0); opacity: 1; } }
+[data-skin='givre'] .odo .col { transition-duration: 1.1s; transition-timing-function: cubic-bezier(.16, 1, .3, 1); }
+
+/* carte de l'anneau */
+.gv-hero { margin-top: 2px; padding: 22px 16px 18px; border-radius: 30px; text-align: center; animation: st-in .6s cubic-bezier(.2, .9, .3, 1) both; }
+.gv-ring { position: relative; width: min(236px, 64vw); aspect-ratio: 1; margin: 0 auto; }
+.gv-ring::before { content: ''; position: absolute; inset: 16%; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--g2) 38%, transparent), transparent 70%); animation: breathe 5s ease-in-out infinite; }
+.gv-ring.over::before { background: radial-gradient(circle, color-mix(in srgb, var(--pink) 40%, transparent), transparent 70%); }
+@keyframes breathe { 50% { transform: scale(1.14); opacity: .55; } }
+.gv-ring svg { position: relative; display: block; width: 100%; height: 100%; overflow: visible; }
+.gv-track { fill: none; stroke: rgb(255 255 255 / .08); stroke-width: 14; }
+.gv-arc { fill: none; stroke: url(#gvg); stroke-width: 14; stroke-linecap: round;
+  animation: gv-draw 1.5s cubic-bezier(.2, .9, .25, 1) .15s backwards; transition: stroke-dashoffset 1s cubic-bezier(.2, .9, .25, 1), stroke .4s; }
+@keyframes gv-draw { from { stroke-dashoffset: var(--c); } }
+.gv-ring.over .gv-arc { stroke: var(--pink); }
+.gv-ring.hit svg { animation: gv-hit .7s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes gv-hit { 30% { transform: scale(.93) rotate(-6deg); } }
+.gv-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.gv-k { font-size: 13px; color: var(--muted); }
+[data-skin='givre'] .gv-hero .neon { font-size: clamp(38px, 11.5vw, 48px); margin: 2px 0; }
+.gv-chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 16px; }
+.gv-chips > span { display: inline-flex; align-items: center; gap: 5px; background: rgb(255 255 255 / .08); border-radius: 99px; padding: 8px 14px; font-size: 13.5px; font-weight: 600; color: var(--muted); animation: st-in .5s cubic-bezier(.2, .9, .3, 1) both .35s; }
+.gv-chips > span + span { animation-delay: .42s; }
+.gv-chips b { color: var(--text); font-weight: 750; line-height: 1; }
+.gv-chips > .neg b { color: var(--pink); }
+
+/* boutons */
+[data-skin='givre'] .btn:not(.ghost):not(.danger):not(.amber):not(.cyan) { background: linear-gradient(135deg, var(--g1), var(--g2)); color: #fff; }
+[data-skin='givre'] .btn.ghost { border-color: var(--card-line); background: rgb(255 255 255 / .04); }
+[data-skin='givre'] .seg { background: rgb(255 255 255 / .07); }
+[data-skin='givre'] .input, [data-skin='givre'] select.input { background: rgb(255 255 255 / .07); border-color: var(--card-line); }
+[data-skin='givre'] .keypad button { background: rgb(255 255 255 / .07); border-radius: 16px; }
+[data-skin='givre'] .chip { border-color: var(--card-line); background: rgb(255 255 255 / .04); }
+[data-skin='givre'] .report-card { background: var(--card); border-color: var(--card-line); }
+
+/* barre du bas : pilule de verre qui flotte */
+[data-skin='givre'] .nav { left: 12px; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom)); padding: 0; max-width: 496px; margin: 0 auto;
+  border-radius: 30px; border: 1px solid var(--card-line); background: rgb(23 24 39 / .62); -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4); }
+[data-skin='givre'] .nav-in { height: 64px; }
+[data-skin='givre'] .nav button { font-size: 11px; }
+[data-skin='givre'] .nav-pill { top: auto; bottom: 5px; width: 5px; height: 5px; border-radius: 50%; left: calc((var(--col) + .5) * 20% - 2.5px); background: linear-gradient(var(--g1), var(--g2)); }
+[data-skin='givre'] .nav .add { width: 50px; height: 50px; transform: none; color: #fff; background: linear-gradient(135deg, var(--g1), var(--g2)); box-shadow: 0 8px 22px -6px rgb(124 92 255 / .8); }
+[data-skin='givre'] .nav .add:active { transform: scale(.88); }
+[data-skin='givre'] .nav .add.is-open { box-shadow: 0 8px 30px -4px rgb(255 106 141 / .9); }
+[data-skin='givre'] .app { padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 48px); }
+[data-skin='givre'] .toast { bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 26px); }
+
+/* feuilles : verre plus épais */
+[data-skin='givre'] .scrim { background: rgb(5 6 14 / .55); }
+[data-skin='givre'] .sheet { background: rgb(23 24 39 / .97); border-radius: 30px 30px 0 0; }
+[data-skin='givre'] .sheet-foot, [data-skin='givre'] .import-foot { background: linear-gradient(to top, rgb(23 24 39 / .95) 75%, transparent); }

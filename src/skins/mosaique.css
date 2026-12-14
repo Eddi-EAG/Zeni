@@ -1,0 +1,157 @@
+/* ═══════════ Skin « Mosaïque » ═══════════
+   Nuit violacée, grille en pointillés, angles droits, pixels violets.
+   Animations « pixel » : apparitions par paliers, chiffre qui se recompose ligne par ligne,
+   compteurs qui roulent par crans, pixels qui tombent dans la colonne du jour. */
+[data-skin='mosaique'] {
+  --ink: #09080f; --ink-2: #100e18; --ink-3: #1a1826; --line: #2a2838;
+  --text: #ecebf3; --muted: #a09eb0; --faint: #7a7889;
+  --mint: #8bf0c4; --pink: #ff6b8b; --cyan: #a78bfa; --amber: #f5c26b;
+  --accent: #8b5cf6; --g1: #4f7cff; --g2: #8b5cf6;
+  --card: rgb(15 13 23 / .88); --card-line: #2a2838; --row-line: #1e1c2a;
+  --ui: 'Geist Variable', system-ui, sans-serif;
+  --num: 'Geist Mono Variable', ui-monospace, monospace;
+  --r-sm: 4px; --r-md: 6px; --r-lg: 8px;
+  --cat-s: 80%; --cat-l: 70%;
+}
+[data-skin='mosaique'] .num { letter-spacing: -.02em; }
+[data-skin='mosaique'] .brand { font-size: 22px; font-weight: 700; letter-spacing: -.04em; display: inline-flex; align-items: center; gap: 9px; }
+[data-skin='mosaique'] .brand::before { content: ''; width: 16px; height: 16px; background: linear-gradient(135deg, var(--g1), var(--g2)); }
+[data-skin='mosaique'] .top .sub { white-space: nowrap; font: 500 11px var(--num); text-transform: uppercase; letter-spacing: .08em; }
+
+/* titres numérotés façon « 01. SECTION » */
+[data-skin='mosaique'] .app { counter-reset: mz; }
+[data-skin='mosaique'] h2 { font: 500 11px var(--num); letter-spacing: .12em; text-transform: uppercase; color: var(--cyan); margin-top: 28px; }
+[data-skin='mosaique'] h2::before { counter-increment: mz; content: counter(mz, decimal-leading-zero) '. '; }
+
+/* fond : pointillés verticaux, lueur violette en bas, colonne de pixels sur le bord */
+.skbg-mosaique { background: var(--ink); }
+.mz-lines { inset: 0; background:
+  linear-gradient(#1c1a28 50%, transparent 0) 25% 0 / 1px 8px repeat-y,
+  linear-gradient(#1c1a28 50%, transparent 0) 50% 0 / 1px 8px repeat-y,
+  linear-gradient(#1c1a28 50%, transparent 0) 75% 0 / 1px 8px repeat-y; }
+.mz-glow { left: -20%; right: -20%; bottom: -30vh; height: 70vh; background: radial-gradient(ellipse at 50% 100%, rgb(139 92 246 / .22), transparent 65%); transition: opacity .6s, filter .6s; }
+.mz-pix { right: 0; bottom: 0; width: 24px; height: 70vh; opacity: .7;
+  background:
+    linear-gradient(90deg, transparent 6px, var(--ink) 0) 0 0 / 8px 8px,
+    linear-gradient(transparent 6px, var(--ink) 0) 0 0 / 8px 8px,
+    linear-gradient(to top, rgb(139 92 246 / .75), transparent 75%);
+  animation: mz-shimmer 4s steps(8) infinite alternate; }
+@keyframes mz-shimmer { to { opacity: .35; } }
+.skbg-mosaique.over .mz-glow { filter: hue-rotate(95deg) saturate(1.5); }
+.skbg-mosaique.over .mz-pix { filter: hue-rotate(95deg); }
+.skbg-mosaique.pulse { animation: mz-bg-pulse .7s steps(4); }
+@keyframes mz-bg-pulse { 0% { filter: brightness(1.9); } }
+
+/* cases en pointillés, angles droits */
+[data-calm][data-skin='mosaique'] .panel { border: 1px dashed var(--line); background: var(--card); }
+[data-skin='mosaique'] .pending { border-radius: 0; }
+[data-skin='mosaique'] .alert { border-radius: 0; border-style: dashed; }
+[data-skin='mosaique'] .report-card { border-radius: 0; border: 1px dashed var(--line); background: var(--card); }
+[data-skin='mosaique'] .row { border-bottom-style: dashed; }
+[data-skin='mosaique'] .row .dot { border-radius: 1px; width: 9px; height: 9px; }
+[data-skin='mosaique'] .row .amt { font-size: 13.5px; }
+[data-skin='mosaique'] .day-head { font: 500 11px var(--num); text-transform: uppercase; letter-spacing: .08em; }
+
+/* apparition : balayage par paliers de gauche à droite */
+[data-skin='mosaique'] .st { animation-name: mz-in; animation-duration: .42s; animation-timing-function: steps(6); }
+@keyframes mz-in { from { opacity: .2; clip-path: inset(0 100% 0 0); } }
+[data-skin='mosaique'] .screen-in-r, [data-skin='mosaique'] .screen-in-l { animation: mz-screen .3s steps(5); }
+@keyframes mz-screen { from { opacity: 0; } }
+
+/* le chiffre : se recompose ligne par ligne avec un léger décalage de couleur */
+[data-skin='mosaique'] .neon { font-family: var(--ui); font-weight: 600; letter-spacing: -.055em; }
+[data-skin='mosaique'] .neon .dec, [data-skin='mosaique'] .neon .cur { color: var(--muted); }
+[data-skin='mosaique'] .neon.flicker { animation: mz-glitch .7s steps(1) 1; }
+@keyframes mz-glitch {
+  0% { clip-path: inset(0 0 100% 0); }
+  14% { clip-path: inset(0 0 70% 0); transform: translateX(-3px); text-shadow: 3px 0 var(--g1), -3px 0 var(--pink); }
+  28% { clip-path: inset(0 0 45% 0); transform: translateX(2px); }
+  42% { clip-path: inset(0 0 20% 0); transform: translateX(-1px); text-shadow: 2px 0 var(--g1), -2px 0 var(--pink); }
+  56% { clip-path: inset(0); transform: none; text-shadow: none; }
+}
+[data-skin='mosaique'] .odo .col { transition: transform .8s steps(7); }
+
+/* accueil */
+.mz-hero { padding-top: 4px; }
+.mz-k { font: 500 10.5px var(--num); letter-spacing: .12em; text-transform: uppercase; color: var(--cyan); }
+.mz-k::before { content: '■ '; font-size: 8px; vertical-align: 1px; }
+[data-skin='mosaique'] .mz-hero .neon { font-size: clamp(56px, 17vw, 78px); margin-top: 10px; }
+.mz-sub { font-size: 13.5px; color: var(--muted); margin-top: 8px; }
+.mz-sub b { color: var(--text); font-weight: 500; }
+.mz-sub b.neg { color: var(--pink); }
+
+.mz-mos { margin-top: 18px; border: 1px dashed var(--line); padding: 10px 10px 8px; background: linear-gradient(180deg, transparent 35%, rgb(139 92 246 / .1)); }
+.mz-cols { position: relative; display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 2px; height: 116px; align-items: end; }
+.mz-col { display: flex; flex-direction: column-reverse; gap: 2px; height: 100%; overflow: hidden; }
+.mz-col b { flex: none; height: 5px; background: var(--g2); opacity: .55; animation: mz-pop .3s steps(3) both; animation-delay: calc(.15s + var(--d, 0ms)); }
+.mz-col b.hot { background: var(--pink); opacity: .8; }
+.mz-col.today b { background: #c4b5fd; opacity: 1; }
+.mz-col.today b:last-child { animation: mz-pop .3s steps(3) both calc(.15s + var(--d, 0ms)), mz-blink 1.1s steps(1) infinite calc(1.2s + var(--d, 0ms)); }
+.mz-col .ghost { height: 2px; background: var(--line); opacity: 1; animation: none; }
+@keyframes mz-pop { from { opacity: 0; transform: translateY(-14px); } }
+@keyframes mz-blink { 50% { opacity: .15; } }
+.mz-lim { position: absolute; left: -4px; right: -4px; bottom: calc(min(var(--lim) * 7px, 114px) - 1px); border-top: 1px dashed rgb(255 107 139 / .45); pointer-events: none; }
+.mz-cols.hit .mz-col.today { animation: mz-shake .45s steps(4); }
+/* l'apparition et le clignotement restent dans la liste : à la fin du choc, ils ne rejouent pas */
+.mz-cols.hit .mz-col.today b { animation: mz-pop .3s steps(3) both calc(.15s + var(--d, 0ms)), mz-drop .5s steps(5) both; }
+.mz-cols.hit .mz-col.today b:last-child { animation: mz-pop .3s steps(3) both calc(.15s + var(--d, 0ms)), mz-blink 1.1s steps(1) infinite calc(1.2s + var(--d, 0ms)), mz-drop .5s steps(5) both; }
+@keyframes mz-shake { 25% { transform: translateX(-2px); } 50% { transform: translateX(2px); } 75% { transform: translateX(-1px); } }
+@keyframes mz-drop { from { transform: translateY(-60px); opacity: 0; } }
+.mz-ax { display: flex; justify-content: space-between; font: 400 9.5px var(--num); color: var(--faint); margin-top: 6px; text-transform: uppercase; }
+
+.mz-week { margin-top: 14px; border: 1px dashed var(--line); background: var(--card); padding: 14px; }
+.mz-wh { display: flex; justify-content: space-between; align-items: baseline; }
+.mz-wh b { font-size: 15px; font-weight: 600; }
+.mz-wh span { font: 500 12px var(--num); color: var(--cyan); }
+.mz-wh span.neg { color: var(--pink); }
+.mz-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 12px; }
+.mz-days div { border: 1px solid var(--line); background: var(--ink-3); text-align: center; padding: 6px 0 5px; font-size: 9.5px; color: var(--faint);
+  animation: mz-in .4s steps(4) both; animation-delay: calc(.3s + var(--i, 0) * 50ms); }
+.mz-days b { display: block; font-size: 15px; font-weight: 500; color: var(--text); margin: 1px 0; }
+.mz-days small { display: block; font-size: 9px; color: var(--muted); }
+.mz-days .past:not(.on) b { color: var(--muted); }
+.mz-days .on { border-color: var(--g2); background: rgb(139 92 246 / .16); box-shadow: inset 0 -2px 0 var(--g2); }
+.mz-days .on small { color: #c4b5fd; }
+.mz-add { margin-top: 12px; }
+
+/* bandeau défilant : « flux » en police machine */
+[data-skin='mosaique'] .tape { border-top: 1px dashed var(--line); border-bottom: 1px dashed var(--line); background: transparent; font-size: 11px; margin-top: 16px; }
+[data-skin='mosaique'] .tape .dn { color: var(--muted); } [data-skin='mosaique'] .tape .up { color: var(--mint); } [data-skin='mosaique'] .tape .sv { color: var(--cyan); }
+@keyframes mz-tapeflash { 0% { background: rgb(139 92 246 / .35); } }
+[data-skin='mosaique'] .tape.flash { animation: mz-tapeflash .6s steps(3); }
+
+/* boutons et champs : angles droits, dégradé bleu → violet */
+[data-skin='mosaique'] .btn { border-radius: 6px; }
+[data-skin='mosaique'] .btn:not(.ghost):not(.danger):not(.amber):not(.cyan) { background: linear-gradient(90deg, var(--g1), var(--g2)); color: #fff; }
+[data-skin='mosaique'] .btn.cyan { background: var(--cyan); color: #120a2a; }
+[data-skin='mosaique'] .btn.ghost { border: 1px dashed var(--line); }
+[data-skin='mosaique'] .btn:not(:disabled):active { transform: scale(.96); filter: brightness(1.25); }
+[data-skin='mosaique'] .input, [data-skin='mosaique'] select.input { border-radius: 4px; border-color: var(--line); background: var(--ink-3); }
+[data-skin='mosaique'] .seg, [data-skin='mosaique'] .seg::before, [data-skin='mosaique'] .seg button { border-radius: 4px; }
+[data-skin='mosaique'] .chip { border-radius: 4px; }
+[data-skin='mosaique'] .keypad button { border-radius: 4px; font-family: var(--num); }
+[data-skin='mosaique'] .keypad button { animation-timing-function: steps(4); }
+[data-skin='mosaique'] .gauge, [data-skin='mosaique'] .gauge i { border-radius: 0; }
+[data-skin='mosaique'] .gauge i { animation-timing-function: steps(10); }
+
+/* barre du bas : cases séparées par des pointillés, + carré */
+[data-skin='mosaique'] .nav { background: rgb(9 8 15 / .96); border-top: 1px dashed var(--line); }
+[data-skin='mosaique'] .nav button { font: 500 9.5px var(--num); letter-spacing: .06em; text-transform: uppercase; height: 100%; align-content: center; }
+[data-skin='mosaique'] .nav-in > button:not(:first-child) { border-left: 1px dashed var(--line); }
+[data-skin='mosaique'] .nav .add { width: auto; height: 100%; border-radius: 0; transform: none; margin: 0; color: #fff; background: linear-gradient(135deg, var(--g1), var(--g2)); box-shadow: none; }
+[data-skin='mosaique'] .nav .add:active { transform: scale(.92); }
+[data-skin='mosaique'] .nav .add.is-open { box-shadow: inset 0 0 0 2px #c4b5fd; }
+[data-skin='mosaique'] .add-ring { border-radius: 0; }
+[data-skin='mosaique'] .nav-pill { height: 2px; border-radius: 0; width: 100%; left: calc(var(--col) * 20%); width: 20%; top: -1px; transition-timing-function: steps(5); }
+
+/* feuilles : se déroulent par paliers */
+[data-skin='mosaique'] .scrim { background: rgb(5 4 10 / .8); }
+[data-skin='mosaique'] .sheet { border-radius: 10px 10px 0 0; border-top: 1px dashed var(--g2); background: var(--ink-2); animation: mz-sheet .4s steps(8); }
+@keyframes mz-sheet { from { clip-path: inset(100% 0 0 0); transform: translateY(24px); } }
+[data-skin='mosaique'] .sheet > * { animation-name: mz-in; animation-timing-function: steps(5); }
+[data-skin='mosaique'] .sheet-grip { border-radius: 0; }
+[data-skin='mosaique'] .toast { border-radius: 4px; border: 1px dashed var(--line); border-left: 3px solid var(--accent); font-size: 14px; }
+[data-skin='mosaique'] .sheet.closing { animation: sheet-out .24s steps(5) forwards; }
+.mz-col.today b.hot { background: var(--pink); }
+/* une avance soldée glisse hors de la liste (l'apparition par paliers ne doit pas l'écraser) */
+[data-skin='mosaique'] .row-out { animation: row-out .42s steps(6) forwards; }

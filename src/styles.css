@@ -55,7 +55,7 @@ button { cursor: pointer; }
 }
 
 /* ── En-tête d'écran ─────────────────────────── */
-.top { padding-right: 40px; display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); margin-bottom: var(--s5); }
+.top { padding-right: 80px; display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); margin-bottom: var(--s5); }
 .top h1 { font-size: 28px; font-weight: 750; letter-spacing: -0.03em; margin: 0; }
 .top .sub { color: var(--muted); font-size: 15px; }
 .brand { font-weight: 800; letter-spacing: -0.04em; font-size: 26px; color: var(--mint);
@@ -95,7 +95,7 @@ p { margin: 0 0 var(--s3); }
 
 /* ── Chiffres qui roulent ───────────────────── */
 .odo { display: inline-flex; height: 1em; line-height: 1; overflow: hidden; vertical-align: top; }
-.odo .col { display: inline-flex; flex-direction: column; transition: transform .9s cubic-bezier(.2, .9, .25, 1.06); }
+.odo .col { display: inline-flex; flex-direction: column; transform: translateY(var(--y, 0)); transition: transform .9s cubic-bezier(.2, .9, .25, 1.06); }
 .odo .col > span { height: 1em; display: block; }
 .pair .v { line-height: 1; padding-top: 4px; }
 

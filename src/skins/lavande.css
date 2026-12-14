@@ -1,0 +1,92 @@
+/* ═══════════ Skin « Lavande » (clair) ═══════════
+   Fond lavande avec taches pastel, cartes de verre blanc, chiffre en dégradé violet → rose.
+   Animations : reflet qui balaie le chiffre, barres qui poussent en rebondissant. */
+[data-skin='lavande'] {
+  --ink: #efeaff; --ink-2: #f8f5ff; --ink-3: #e7e1fb; --line: #d8cff4;
+  --text: #2b2540; --muted: #6d6585; --faint: #857ea0;
+  --mint: #16916a; --pink: #d93d74; --cyan: #7c5cff; --amber: #a86d08;
+  --accent: #7c5cff; --g1: #7c5cff; --g2: #ff7ab8;
+  --card: rgb(255 255 255 / .58); --card-line: rgb(255 255 255 / .92); --row-line: rgb(43 37 64 / .07);
+  --ui: 'Plus Jakarta Sans Variable', system-ui, sans-serif;
+  --num: 'Plus Jakarta Sans Variable', system-ui, sans-serif;
+  --r-sm: 12px; --r-md: 18px; --r-lg: 26px;
+  --cat-s: 68%; --cat-l: 56%;
+  color-scheme: light;
+}
+[data-skin='lavande'] .num { letter-spacing: -.01em; font-weight: 650; }
+[data-skin='lavande'] h2 { font-size: 15px; font-weight: 800; }
+[data-skin='lavande'] .brand { font-size: 24px; background: linear-gradient(90deg, var(--g1), var(--g2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+[data-skin='lavande'] .glass { background: var(--card); border: 1px solid var(--card-line); box-shadow: 0 12px 30px -16px rgb(80 60 140 / .3); }
+[data-skin='lavande'] .panel, [data-skin='lavande'] .app .list, [data-skin='lavande'] .report-card { box-shadow: 0 12px 30px -18px rgb(80 60 140 / .3); }
+[data-skin='lavande'] .app .list { background: var(--card); border: 1px solid var(--card-line); border-radius: 24px; padding: 2px 16px; }
+[data-skin='lavande'] .row .dot { width: 34px; height: 34px; border-radius: 12px; box-shadow: inset 0 0 0 40px rgb(255 255 255 / .62); }
+[data-skin='lavande'] .report-card { background: var(--card); border-color: var(--card-line); }
+
+/* chiffre en dégradé ; un reflet le balaie à l'ouverture et à chaque changement */
+[data-skin='lavande'] .neon { font-family: var(--num); }
+[data-skin='lavande'] .lv-hero .neon, [data-skin='lavande'] .report-hero .neon {
+  background: linear-gradient(100deg, #6a45f5 0%, #a64fdc 17%, #e8559f 33%, #ffd2ea 40%, #e8559f 47%, #6a45f5 66%, #6a45f5 100%);
+  background-size: 300% 100%; background-position: 0 0;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+[data-skin='lavande'] .lv-hero .neon.over { background: linear-gradient(90deg, #d93d74, #ff7a7a); -webkit-background-clip: text; background-clip: text; }
+[data-skin='lavande'] .neon.flicker { animation: lv-shine 1.3s cubic-bezier(.3, .7, .3, 1) 1; }
+@keyframes lv-shine { from { background-position: 100% 0; transform: translateY(6px); opacity: .4; } 40% { transform: none; opacity: 1; } }
+
+.lv-hero { padding: 6px 4px 0; animation: st-in .6s cubic-bezier(.2, .9, .3, 1) both; }
+.lv-k { display: block; font-size: 14px; font-weight: 600; color: var(--muted); }
+[data-skin='lavande'] .lv-hero .neon { display: inline-flex; font-size: clamp(58px, 18vw, 82px); margin-top: 2px; padding-right: 4px; }
+.lv-sub { display: block; font-size: 14px; color: var(--muted); margin-top: 8px; }
+.lv-sub b { color: var(--text); font-weight: 750; }
+.lv-sub b.neg { color: var(--pink); }
+.lv-week { margin: 18px -4px 0; padding: 16px; border-radius: 26px; }
+.lv-wh { display: flex; justify-content: space-between; font-size: 13px; font-weight: 750; }
+.lv-wh span:last-child { color: var(--muted); font-weight: 600; }
+.lv-bars { position: relative; display: flex; gap: 8px; align-items: flex-end; height: 120px; margin-top: 12px; padding-bottom: 20px; }
+.lv-bars > div { position: relative; flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+.lv-bars i { width: 100%; border-radius: 10px; background: rgb(124 92 255 / .2); transform-origin: bottom;
+  animation: lv-grow .9s cubic-bezier(.3, 1.45, .5, 1) both; animation-delay: calc(.2s + var(--i, 0) * 70ms); transition: height .8s cubic-bezier(.3, 1.4, .5, 1); }
+.lv-bars .hot i { background: rgb(217 61 116 / .3); }
+.lv-bars .t i { background: linear-gradient(180deg, var(--g2), var(--g1)); box-shadow: 0 8px 18px -8px rgb(124 92 255 / .8); }
+.lv-bars small { position: absolute; bottom: -20px; font-size: 11px; font-weight: 650; color: var(--muted); }
+.lv-bars .t small { color: var(--g1); }
+.lv-bars::after { content: ''; position: absolute; left: -4px; right: -4px; bottom: calc(20px + (100% - 20px) * var(--lim, .5)); border-top: 1.5px dashed rgb(124 92 255 / .4); pointer-events: none; }
+@keyframes lv-grow { from { transform: scaleY(0); } }
+/* la pousse reste dans la liste : quand le choc se termine, elle ne rejoue pas */
+.lv-bars.hit .t i { animation: lv-grow .9s cubic-bezier(.3, 1.45, .5, 1) calc(.2s + var(--i, 0) * 70ms) both, lv-bounce .8s cubic-bezier(.3, 1.8, .5, 1); }
+@keyframes lv-bounce { 0% { transform: scaleY(.6); } 45% { transform: scaleY(1.12); } }
+
+/* boutons, champs */
+[data-skin='lavande'] .btn:not(.ghost):not(.danger):not(.amber):not(.cyan) { background: linear-gradient(135deg, var(--g1), var(--g2)); color: #fff; }
+[data-skin='lavande'] .btn.amber { background: #ffd27a; }
+[data-skin='lavande'] .btn.cyan { background: var(--cyan); color: #fff; }
+[data-skin='lavande'] .btn.ghost { border-color: var(--line); background: rgb(255 255 255 / .5); }
+[data-skin='lavande'] .seg { background: rgb(255 255 255 / .6); }
+[data-skin='lavande'] .seg::before { background: var(--text); }
+[data-skin='lavande'] .seg button[aria-pressed='true'] { color: #fff; }
+[data-skin='lavande'] .input, [data-skin='lavande'] select.input { background: rgb(255 255 255 / .75); border-color: var(--line); }
+[data-skin='lavande'] .keypad button { background: rgb(255 255 255 / .8); border-radius: 16px; }
+[data-skin='lavande'] .chip { border-color: var(--line); background: rgb(255 255 255 / .5); }
+[data-skin='lavande'] .pending { border-color: rgb(168 109 8 / .45); }
+[data-skin='lavande'] .tape { display: none; }
+
+/* barre du bas : pilule blanche qui flotte */
+[data-skin='lavande'] .nav { left: 12px; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom)); padding: 0; max-width: 496px; margin: 0 auto;
+  border-radius: 30px; border: 1px solid #fff; background: rgb(255 255 255 / .66); box-shadow: 0 14px 34px -14px rgb(80 60 140 / .4);
+  -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
+[data-skin='lavande'] .nav-in { height: 64px; }
+[data-skin='lavande'] .nav button { font-size: 11px; }
+[data-skin='lavande'] .nav-pill { top: auto; bottom: 5px; width: 5px; height: 5px; border-radius: 50%; left: calc((var(--col) + .5) * 20% - 2.5px); }
+[data-skin='lavande'] .nav .add { width: 50px; height: 50px; transform: none; color: #fff; background: linear-gradient(135deg, var(--g2), var(--g1)); box-shadow: 0 8px 22px -6px rgb(124 92 255 / .7); }
+[data-skin='lavande'] .nav .add:active { transform: scale(.88); }
+[data-skin='lavande'] .app { padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 48px); }
+[data-skin='lavande'] .toast { bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 26px); background: #fff; box-shadow: 0 10px 30px -12px rgb(80 60 140 / .4); }
+
+[data-skin='lavande'] .scrim { background: rgb(43 37 64 / .32); }
+[data-skin='lavande'] .sheet { background: rgb(248 245 255 / .98); border-radius: 30px 30px 0 0; border-top-color: #fff; }
+[data-skin='lavande'] .sheet-foot, [data-skin='lavande'] .import-foot { background: linear-gradient(to top, rgb(248 245 255 / .98) 75%, transparent); }
+[data-skin='lavande'] .alert { background: #ffe3ee; }
+
+/* bilan du mois : le dégradé suit la largeur du chiffre */
+[data-skin='lavande'] .report-hero .neon { display: inline-flex; padding-right: 4px; }

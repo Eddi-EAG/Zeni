@@ -38,8 +38,8 @@ export function Backdrop({ curves: showCurves = true }: { curves?: boolean }) {
     let last = 0
     let boost = 0 // accélération après une dépense
     let flash = 0
-    let overMix = 0
-    let overTarget = 0
+    let overTarget = fx.over ? 1 : 0
+    let overMix = overTarget
     const off = fx.on((e) => {
       if (e.type === 'spend') {
         boost = 3.5

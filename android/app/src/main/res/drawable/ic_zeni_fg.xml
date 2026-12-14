@@ -1,15 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Le « Z » néon de Zeni (icône adaptative : 108×108, zone visible au centre) -->
+<!-- Le « Z » de Zeni en dégradé violet → rose (icône adaptative : 108×108, zone visible au centre) -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <path android:pathData="M39,40h30L39,68h30" android:fillColor="#00000000"
-        android:strokeColor="#594DFFB4" android:strokeWidth="11"
-        android:strokeLineCap="round" android:strokeLineJoin="round" />
-    <path android:pathData="M39,40h30L39,68h30" android:fillColor="#00000000"
-        android:strokeColor="#994DFFB4" android:strokeWidth="7.5"
-        android:strokeLineCap="round" android:strokeLineJoin="round" />
-    <path android:pathData="M39,40h30L39,68h30" android:fillColor="#00000000"
-        android:strokeColor="#FFD9FFEE" android:strokeWidth="4.5"
-        android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M41,42h26L41,66h26" android:fillColor="#00000000"
+        android:strokeWidth="8.5" android:strokeLineCap="round" android:strokeLineJoin="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient android:type="linear" android:startX="40" android:startY="42" android:endX="68" android:endY="66"
+                android:startColor="#FF6A45F5" android:endColor="#FFE8559F" />
+        </aapt:attr>
+    </path>
 </vector>
