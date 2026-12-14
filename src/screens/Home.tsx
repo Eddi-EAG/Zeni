@@ -11,7 +11,7 @@ import { MarketChart } from '../ui/MarketChart'
 import { Ticker } from '../ui/Ticker'
 import type { AddPreset } from './AddSheet'
 import { TxRow } from './History'
-import { ago, backupNow, useDriveState } from '../lib/drive'
+import { ago, backupWithCheck, useDriveState } from '../lib/drive'
 import { downloadUpdate, useUpdate } from '../lib/update'
 
 export function Home({ today, onAdd, onReport }: { today: string; onAdd: (p?: AddPreset) => void; onReport: (month: string) => void }) {
@@ -66,9 +66,9 @@ export function Home({ today, onAdd, onReport }: { today: string; onAdd: (p?: Ad
           <span className="go" aria-hidden="true">↓</span>
         </button>
       )}
-      {drive.linked && drive.dirty && (!drive.lastBackup || Date.now() - drive.lastBackup > 2 * 86400000) && (
-        <button className="report-card st" onClick={() => backupNow().then(() => toast('Sauvegardé dans ton Drive.'), (e) => toast(e instanceof Error ? e.message : 'Échec.', 'warn'))}>
-          <span><b>Sauvegarde Drive à faire</b>Dernière : {ago(drive.lastBackup)}. Touche pour sauvegarder.</span>
+      {drive.linked && drive.dirty && (!drive.lastBackup || Date.now() - drive.lastBackup > 86400000) && (
+        <button className="report-card st" onClick={() => backupWithCheck().catch((e) => toast(e instanceof Error ? e.message : 'Échec.', 'warn'))}>
+          <span><b>Sauvegarde Drive à faire</b>Dernière : {ago(drive.lastBackup)}{drive.error ? ' (le dernier essai a échoué)' : ''}. Touche pour sauvegarder.</span>
           <span className="go" aria-hidden="true">↑</span>
         </button>
       )}
@@ -93,7 +93,7 @@ export function Home({ today, onAdd, onReport }: { today: string; onAdd: (p?: Ad
       {r.free <= 0 && (
         <div className="alert">Tes charges et ton épargne prévue dépassent tes revenus du mois. Revois l’épargne dans l’onglet Épargne ou ajoute tes revenus.</div>
       )}
-      {r.free > 0 && r.todayLeft < 0 && (
+      {r.free > 0 && r.todayLeft < 0 && r.daysLeft > 1 && (
         <div className="alert">À partir de demain : <span className="num">{eur(r.tomorrowDaily)}</span> par jour pour finir le mois. Ton épargne n’est pas touchée.</div>
       )}
       {r.free > 0 && r.todayLeft >= 0 && ratio > dayRatio + 0.1 && r.monthLeft >= 0 && (

@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, exportAll, getKV, importAll, setKV, wipeAll, type AccountKind } from '../db'
+import { backupSummary, db, exportAll, getKV, importAll, setKV, wipeAll, type AccountKind } from '../db'
 import { eur, parseAmount, toInput } from '../lib/money'
 import { sum } from '../lib/budget'
 import { todayISO } from '../lib/dates'
 import { MoneyInput, catColor, toast } from '../ui/kit'
-import { ago, backupNow, connect, disconnect, listBackups, restore, useDriveState, type Backup } from '../lib/drive'
+import { ago, backupWithCheck, disconnect, firstConnect, forgetDevice, listBackups, restore, useDriveState, type Backup } from '../lib/drive'
 import { askNotificationPermission, getReminder, isNative, saveReminder, type ReminderPrefs } from '../lib/native'
 
 const KIND_LABEL: Record<AccountKind, string> = { courant: 'Courant', epargne: 'Épargne', invest: 'Investissement', especes: 'Espèces' }
@@ -22,6 +22,7 @@ function AccountRow({ id, name, kind, isDefault }: { id: number; name: string; k
   async function remove() {
     const used = await db.txs.filter((t) => t.accountId === id || t.toAccountId === id).count()
     if (used) return toast(`Ce compte a ${used} opération(s) : il ne peut pas être supprimé.`, 'warn')
+    if (await db.pots.filter((p) => p.accountId === id).count()) return toast('Un pot d’épargne est rattaché à ce compte : change-le d’abord.', 'warn')
     await db.accounts.delete(id)
   }
   return (
@@ -30,8 +31,8 @@ function AccountRow({ id, name, kind, isDefault }: { id: number; name: string; k
       <select className="input" style={{ width: 130 }} value={kind} aria-label="Type" onChange={(e) => db.accounts.update(id, { kind: e.target.value as AccountKind })}>
         {Object.entries(KIND_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
       </select>
-      <button className="link" aria-pressed={isDefault} style={{ color: isDefault ? 'var(--mint)' : 'var(--faint)' }} onClick={() => setKV('defaultAccountId', id)} title="Compte par défaut">★</button>
-      <button className="link" style={{ color: 'var(--pink)' }} aria-label="Supprimer" onClick={remove}>×</button>
+      <button className="link icon-btn" aria-pressed={isDefault} aria-label="Compte par défaut" style={{ color: isDefault ? 'var(--mint)' : 'var(--faint)' }} onClick={() => setKV('defaultAccountId', id)}>★</button>
+      <button className="link icon-btn" style={{ color: 'var(--pink)' }} aria-label={`Supprimer ${name}`} onClick={remove}>×</button>
     </li>
   )
 }
@@ -43,7 +44,7 @@ function SourceRow({ id, name, estimate, rollover }: { id: number; name: string;
     <li className="row" style={{ flexWrap: 'wrap' }}>
       <input className="input" style={{ flex: 2 }} value={n} aria-label="Nom" onChange={(ev) => setN(ev.target.value)} onBlur={() => n.trim() && db.sources.update(id, { name: n.trim() })} />
       <span style={{ flex: 1 }} onBlur={() => db.sources.update(id, { estimate: parseAmount(e) })}><MoneyInput value={e} onChange={setE} label="Estimation" /></span>
-      <button className="link" style={{ color: 'var(--pink)' }} aria-label="Supprimer" onClick={async () => {
+      <button className="link icon-btn" style={{ color: 'var(--pink)' }} aria-label={`Supprimer ${name}`} onClick={async () => {
         if (await db.txs.where('kind').equals('income').filter((t) => t.sourceId === id).count()) return toast('Cette source a déjà des revenus enregistrés.', 'warn')
         db.sources.delete(id)
       }}>×</button>
@@ -62,7 +63,7 @@ function ChargeRow({ id, name, amount }: { id: number; name: string; amount: num
     <li className="row">
       <input className="input" style={{ flex: 2 }} value={n} aria-label="Charge" onChange={(e) => setN(e.target.value)} onBlur={() => n.trim() && db.charges.update(id, { name: n.trim() })} />
       <span style={{ flex: 1 }} onBlur={() => db.charges.update(id, { amount: parseAmount(a) })}><MoneyInput value={a} onChange={setA} label="Montant" /></span>
-      <button className="link" style={{ color: 'var(--pink)' }} aria-label="Supprimer" onClick={() => db.charges.delete(id)}>×</button>
+      <button className="link icon-btn" style={{ color: 'var(--pink)' }} aria-label={`Supprimer ${name}`} onClick={() => confirm(`Supprimer la charge « ${name} » ? Ton budget sera recalculé.`) && db.charges.delete(id)}>×</button>
     </li>
   )
 }
@@ -75,6 +76,27 @@ function CategoryRow({ id, name, hue, archived }: { id: number; name: string; hu
       <input className="input" value={n} aria-label="Catégorie" onChange={(e) => setN(e.target.value)} onBlur={() => n.trim() && db.categories.update(id, { name: n.trim() })} />
       <button className="link" onClick={() => db.categories.update(id, { archived: !archived })}>{archived ? 'Réactiver' : 'Masquer'}</button>
     </li>
+  )
+}
+
+function BackupList({ list, busy, run, onDone }: { list: Backup[]; busy: string | null; run: (l: string, f: () => Promise<unknown>) => void; onDone: () => void }) {
+  return (
+    <ul className="list drive-list">
+      {list.length === 0 && <li className="empty">Aucune sauvegarde dans ton Drive.</li>}
+      {list.map((b, i) => (
+        <li key={b.id} className="row st" style={{ ['--i' as string]: i }}>
+          <span className="main">
+            <span className="title" style={{ display: 'block' }}>{new Date(b.modifiedTime).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</span>
+            <span className="meta">{b.safety ? 'Copie faite avant une restauration · ' : ''}{b.txs != null ? `${b.txs} opérations · ` : ''}{Math.max(1, Math.round(b.size / 1024))} Ko</span>
+          </span>
+          <button className="btn small ghost" disabled={!!busy} onClick={async () => {
+            const here = await db.txs.count()
+            if (!confirm(`Remplacer les données de cet appareil (${here} opérations) par cette sauvegarde${b.txs != null ? ` (${b.txs} opérations)` : ''} ?\n\nL’état actuel est d’abord copié dans ton Drive, tu pourras revenir en arrière.`)) return
+            run('Restauration…', async () => { await restore(b); onDone(); toast('Sauvegarde restaurée.') })
+          }}>Restaurer</button>
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -93,7 +115,14 @@ function DriveSection() {
       {!st.linked ? (
         <>
           <p className="muted" style={{ fontSize: 14 }}>Une copie de tes données dans un dossier caché de ton Drive, réservé à Zeni : invisible dans Drive, et Zeni ne voit rien d’autre. Une sauvegarde par jour, les 30 dernières gardées.</p>
-          <button className="btn small" disabled={!!busy} onClick={() => run('Connexion…', async () => { await connect(true); await backupNow(); toast('Drive connecté, première sauvegarde faite.') })}>{busy ?? 'Connecter Google Drive'}</button>
+          <button className="btn small" disabled={!!busy} onClick={() => run('Connexion…', async () => {
+            const found = await firstConnect()
+            if (!found.length) return toast('Drive connecté, première sauvegarde faite.')
+            // des sauvegardes existent déjà (autre appareil) : on n'écrase rien, on propose de restaurer
+            setList(found)
+            toast('Drive connecté. Tu as déjà des sauvegardes : choisis-en une ci-dessous pour retrouver tes données.')
+          })}>{busy ?? 'Connecter Google Drive'}</button>
+          {list && <BackupList list={list} busy={busy} run={run} onDone={() => setList(null)} />}
         </>
       ) : (
         <>
@@ -102,27 +131,12 @@ function DriveSection() {
             Elle se fait toute seule après chaque modification tant que Google est connecté (environ 1 h après la connexion).
           </p>
           <div className="inline" style={{ flexWrap: 'wrap' }}>
-            <button className="btn small" disabled={!!busy} onClick={() => run('Sauvegarde…', async () => { await backupNow(); toast('Sauvegardé dans ton Drive.') })}>{busy === 'Sauvegarde…' ? busy : 'Sauvegarder maintenant'}</button>
+            <button className="btn small" disabled={!!busy} onClick={() => run('Sauvegarde…', () => backupWithCheck())}>{busy === 'Sauvegarde…' ? busy : 'Sauvegarder maintenant'}</button>
             <button className="btn small ghost" disabled={!!busy} onClick={() => run('Liste…', async () => setList(await listBackups()))}>Restaurer…</button>
-            <button className="btn small ghost" disabled={!!busy} onClick={() => run('…', disconnect)}>Déconnecter</button>
+            <button className="btn small ghost" disabled={!!busy} onClick={() => confirm('Déconnecter Google Drive ? Tes sauvegardes restent dans ton Drive.') && run('…', disconnect)}>Déconnecter</button>
           </div>
-          {list && (
-            <ul className="list drive-list">
-              {list.length === 0 && <li className="empty">Aucune sauvegarde dans ton Drive.</li>}
-              {list.map((b, i) => (
-                <li key={b.id} className="row st" style={{ ['--i' as string]: i }}>
-                  <span className="main">
-                    <span className="title" style={{ display: 'block' }}>{new Date(b.modifiedTime).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</span>
-                    <span className="meta">{Math.max(1, Math.round(b.size / 1024))} Ko</span>
-                  </span>
-                  <button className="btn small ghost" disabled={!!busy} onClick={() => {
-                    if (!confirm('Remplacer toutes les données de cet appareil par cette sauvegarde ?')) return
-                    run('Restauration…', async () => { await restore(b); setList(null); toast('Sauvegarde restaurée.') })
-                  }}>Restaurer</button>
-                </li>
-              ))}
-            </ul>
-          )}
+          {st.error && <p className="warn-text">Dernier essai échoué : {st.error}</p>}
+          {list && <BackupList list={list} busy={busy} run={run} onDone={() => setList(null)} />}
         </>
       )}
     </>
@@ -169,19 +183,33 @@ export function Settings({ onRestart, onImport }: { onRestart: () => void; onImp
   useEffect(() => { navigator.storage?.persisted?.().then(setPersisted) }, [])
 
   async function doExport() {
-    const data = await exportAll()
-    const blob = new Blob([JSON.stringify(data)], { type: 'application/json' })
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(blob)
-    a.download = `zeni-${todayISO()}.json`
-    a.click()
-    setTimeout(() => URL.revokeObjectURL(a.href), 2000)
-    await setKV('lastExport', Date.now())
+    try {
+      const name = `zeni-${todayISO()}.json`
+      const text = JSON.stringify(await exportAll())
+      if (isNative()) {
+        // dans l'appli Android, un lien de téléchargement ne fait rien : on écrit le fichier puis on le partage
+        const { Filesystem, Directory, Encoding } = await import('@capacitor/filesystem')
+        const { Share } = await import('@capacitor/share')
+        const { uri } = await Filesystem.writeFile({ path: name, data: text, directory: Directory.Cache, encoding: Encoding.UTF8 })
+        await Share.share({ title: 'Sauvegarde Zeni', files: [uri], dialogTitle: 'Enregistrer la sauvegarde' })
+      } else {
+        const a = document.createElement('a')
+        a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
+        a.download = name
+        a.click()
+        setTimeout(() => URL.revokeObjectURL(a.href), 2000)
+      }
+      await setKV('lastExport', Date.now())
+    } catch (e) {
+      if (!/cancel/i.test(String((e as Error)?.message))) toast('Export impossible.', 'warn')
+    }
   }
   async function doImport(f: File) {
     try {
       const json = JSON.parse(await f.text())
-      if (!confirm('Remplacer toutes les données de ce téléphone par celles du fichier ?')) return
+      const file = backupSummary(json)
+      const here = await db.txs.count()
+      if (!confirm(`Remplacer les données de cet appareil (${here} opérations) par celles du fichier (${file.txs} opérations) ?`)) return
       await importAll(json)
       toast('Sauvegarde restaurée.')
     } catch (e) {
@@ -223,7 +251,7 @@ export function Settings({ onRestart, onImport }: { onRestart: () => void; onImp
       <h2>Tes données</h2>
       <p className="muted" style={{ fontSize: 14 }}>
         Tout reste sur ce téléphone.{' '}
-        {persisted === false && <>Le navigateur peut effacer les données s’il manque de place. <button className="link" onClick={async () => setPersisted(await navigator.storage.persist())}>Protéger les données</button></>}
+        {!isNative() && persisted === false && <>Le navigateur peut effacer les données s’il manque de place. <button className="link" onClick={async () => setPersisted(await navigator.storage.persist())}>Protéger les données</button></>}
         {persisted === true && 'Stockage protégé : le navigateur ne les effacera pas tout seul.'}
       </p>
       <div className="inline" style={{ flexWrap: 'wrap' }}>
@@ -237,6 +265,7 @@ export function Settings({ onRestart, onImport }: { onRestart: () => void; onImp
         <button className="btn small ghost" onClick={onRestart}>Relancer l’assistant</button>
         <button className="btn small danger" onClick={async () => {
           if (!confirm('Effacer toutes les données de Zeni sur ce téléphone ? C’est définitif (exporte un fichier avant).')) return
+          forgetDevice()
           await wipeAll()
           location.reload()
         }}>Tout effacer</button>

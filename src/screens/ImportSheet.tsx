@@ -1,13 +1,13 @@
 import { useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, getKV, setKV, type Account, type Category, type Iou, type Pot, type Tx } from '../db'
+import { db, getKV, iouLeft, setKV, type Account, type Category, type Iou, type Pot, type Tx } from '../db'
 import { useAccounts, useCategories, usePots } from '../data'
 import { dayLabel, monthOf, todayISO } from '../lib/dates'
 import { eur } from '../lib/money'
 import { sum } from '../lib/budget'
 import { readPdf } from '../lib/importer/pdf'
 import { isTradeRepublic, parseTradeRepublic, type Statement, type StatementRow } from '../lib/importer/tradeRepublic'
-import { classify, type ImportKind, type Rules } from '../lib/importer/classify'
+import { classify, importKeyOf, ruleKey, type ImportKind, type Rules } from '../lib/importer/classify'
 import { Sheet, Seg, catColor, stagger, toast, useCloseRef } from '../ui/kit'
 import { buzz } from '../lib/fx'
 
@@ -103,13 +103,17 @@ export function ImportSheet({ onClose }: { onClose: () => void }) {
     const rules = await getKV<Rules>('importRules', {})
     // lignes déjà traitées sans créer d'opération (ignorées, avances soldées) : pour ne pas les reproposer
     const seen = new Set(await getKV<string[]>('importSeen', []))
-    const settles: { iouId: number; amount: number }[] = []
+    const settles: { iouId: number; amount: number; line: Line }[] = []
     for (const l of lines) {
       if (l.dup === 'imported') continue
-      // on retient le choix pour ce commerçant (sauf virements entre tes comptes et avances, reconnus tout seuls)
-      if (!l.kind.startsWith('transfer') && l.kind !== 'settle') rules[l.merchant] = { kind: l.kind, category: categories.find((c) => c.id === l.categoryId)?.name, potId: l.potId }
+      // on retient le choix pour ce commerçant, dans ce sens (sauf virements entre tes comptes et avances, reconnus tout seuls).
+      // Une dépense sans catégorie n'apprend rien : la prochaine fois, les mots-clés auront leur chance.
+      const category = categories.find((c) => c.id === l.categoryId)?.name
+      if (!l.kind.startsWith('transfer') && l.kind !== 'settle' && l.dup !== 'manual' && !((l.kind === 'expense' || l.kind === 'refund') && !category)) {
+        rules[ruleKey(l.merchant, l.row.amount)] = { kind: l.kind, category, potId: l.potId }
+      }
       if (l.kind === 'skip' || l.dup === 'manual' || l.kind === 'settle') seen.add(l.key)
-      if (l.kind === 'settle' && l.dup !== 'manual') settles.push({ iouId: l.iouId!, amount: Math.abs(l.row.amount) })
+      if (l.kind === 'settle' && l.dup !== 'manual') settles.push({ iouId: l.iouId!, amount: Math.abs(l.row.amount), line: l })
       if (l.kind === 'skip' || l.dup === 'manual' || l.kind === 'settle') continue
       const a = Math.abs(l.row.amount)
       const base = { date: l.row.date, month: monthOf(l.row.date), label: l.label, importKey: l.key, createdAt: now, share: 0 }
@@ -120,22 +124,29 @@ export function ImportSheet({ onClose }: { onClose: () => void }) {
       else if (l.kind === 'transfer-in') txs.push({ ...base, kind: 'transfer', amount: a, accountId: l.otherId, toAccountId: accountId })
       else txs.push({ ...base, kind: 'transfer', amount: a, accountId, toAccountId: l.otherId })
     }
-    await db.transaction('rw', db.txs, db.kv, db.ious, async () => {
-      for (const s of settles) {
-        const iou = await db.ious.get(s.iouId)
-        if (!iou || iou.settled) continue
-        if (s.amount < iou.amount) { await db.ious.update(iou.id!, { amount: iou.amount - s.amount }); continue }
-        await db.ious.update(iou.id!, { settled: true })
-        // il t'a rendu plus que l'avance : le surplus compte comme un remboursement
-        if (s.amount > iou.amount) {
-          const l = lines.find((x) => x.iouId === s.iouId)!
-          txs.push({ kind: 'expense', date: l.row.date, month: monthOf(l.row.date), amount: iou.amount - s.amount, share: iou.amount - s.amount, accountId, label: `${l.label} (en plus de l’avance)`, createdAt: now })
+    try {
+      await db.transaction('rw', db.txs, db.kv, db.ious, async () => {
+        for (const s of settles) {
+          const iou = await db.ious.get(s.iouId)
+          const left = iou && !iou.settled ? iouLeft(iou) : 0
+          if (iou && s.amount < left) { await db.ious.update(iou.id!, { paid: (iou.paid ?? 0) + s.amount }); continue }
+          if (iou && !iou.settled) await db.ious.update(iou.id!, { settled: true, paid: iou.amount })
+          // il t'a rendu plus que ce qu'il restait (ou l'avance était déjà soldée) : le surplus compte comme un remboursement
+          const extra = s.amount - left
+          if (extra > 0) {
+            const l = s.line
+            txs.push({ kind: 'expense', date: l.row.date, month: monthOf(l.row.date), amount: -extra, share: -extra, accountId, label: left ? `${l.label} (en plus de l’avance)` : l.label, importKey: `${l.key}:surplus`, createdAt: now })
+          }
         }
-      }
-      await db.txs.bulkAdd(txs)
-      await setKV('importRules', rules)
-      await setKV('importSeen', [...seen])
-    })
+        await db.txs.bulkAdd(txs)
+        await setKV('importRules', rules)
+        await setKV('importSeen', [...seen])
+      })
+    } catch {
+      saving.current = false
+      toast('L’import a échoué, rien n’a été enregistré. Réessaie.', 'warn')
+      return
+    }
     buzz([10, 40, 10])
     toast(`${txs.length} opération${txs.length > 1 ? 's' : ''} importée${txs.length > 1 ? 's' : ''}${settles.length ? `, ${settles.length} avance${settles.length > 1 ? 's' : ''} remboursée${settles.length > 1 ? 's' : ''}` : ''}. Tes choix sont retenus pour la prochaine fois.`)
     closeRef.current?.()
@@ -145,7 +156,8 @@ export function ImportSheet({ onClose }: { onClose: () => void }) {
   const shown = lines.map((l, i) => ({ l, i })).filter(({ l }) => view === 'all' || todoKeys.has(l.key))
 
   return (
-    <Sheet title="Importer un relevé" onClose={onClose} closeRef={closeRef}>
+    <Sheet title="Importer un relevé" onClose={onClose} closeRef={closeRef}
+      canClose={() => !st || !lines.length || confirm('Abandonner cet import ? Tes choix sur ce relevé seront perdus.')}>
       <input ref={fileRef} type="file" accept="application/pdf,.pdf" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) pick(f) }} />
 
       {!st && (
@@ -296,26 +308,31 @@ async function prepare(s: Statement, accountId: number | undefined, accounts: Ac
 
   return s.rows.map((row) => {
     const p = classify(row, s.owner, rules)
-    // le solde après l'opération rend chaque ligne unique, même deux tickets identiques le même jour
-    const key = `tr:${s.iban ?? ''}:${row.date}:${row.amount}:${row.balance}`
+    // le solde après l'opération rend chaque ligne unique, même deux tickets identiques le même jour (pas d'IBAN gardé)
+    const key = importKeyOf(row)
     const line: Line = { row, key, kind: p.kind, label: p.label, merchant: p.key, why: p.why, learned: p.learned }
     if (p.kind === 'expense' || p.kind === 'refund') line.categoryId = byName(p.category)
-    if (p.kind === 'saving') line.potId = (p.learned && rules[p.key]?.potId && pots.some((x) => x.id === rules[p.key].potId) ? rules[p.key].potId : longPot(row.desc)?.id)
+    if (p.kind === 'saving') line.potId = (p.learned && p.potId != null && pots.some((x) => x.id === p.potId) ? p.potId : longPot(row.desc)?.id)
     if (p.kind === 'saving' && line.potId == null) line.why += ' : choisis un pot, ou crée-le en un geste'
     // un pote te vire de l'argent et tu lui avais avancé une dépense → ça solde l'avance
     const sender = row.desc.match(/^Incoming transfer from\s+(.+?)\s*\(/i)?.[1]
     if (sender && row.amount > 0 && p.kind === 'refund') {
       const words = fold(sender).split(/\s+/)
       const iou = ious.find((o) => words.includes(fold(o.person).split(/\s+/)[0]))
-      if (iou) { line.kind = 'settle'; line.iouId = iou.id; line.why = `${iou.person} te devait ${eur(iou.amount)} : ce virement solde l’avance` }
+      if (iou) { line.kind = 'settle'; line.iouId = iou.id; line.why = `${iou.person} te devait ${eur(iouLeft(iou))} : ce virement solde l’avance` }
     }
     if (p.kind.startsWith('transfer')) line.otherId = accounts.find((a) => a.id !== accountId && p.otherBank && a.name.toLowerCase().includes(p.otherBank.toLowerCase()))?.id
 
     if (imported.has(key) || seen.has(key)) line.dup = 'imported'
     else if (line.kind !== 'skip') {
       const a = Math.abs(row.amount)
-      const twin = existing.find((t) => !t.importKey && !used.has(t.id!) && Math.abs(t.amount) === a &&
-        (t.accountId === accountId || t.toAccountId === accountId || t.accountId == null) &&
+      // une saisie à la main dans le même sens sur ce compte : sortie = dépense / versement / virement envoyé,
+      // entrée = remboursement / revenu / retrait d'épargne / virement reçu
+      const out = row.amount < 0
+      const sameWay = (t: Tx) =>
+        t.kind === 'transfer' ? (out ? t.accountId === accountId : t.toAccountId === accountId)
+          : t.accountId === accountId && (t.kind === 'income' ? !out : out ? t.amount > 0 : t.amount < 0)
+      const twin = existing.find((t) => !t.importKey && !used.has(t.id!) && Math.abs(t.amount) === a && sameWay(t) &&
         Math.abs(Date.parse(t.date) - Date.parse(row.date)) <= 2 * 86400000)
       if (twin) { used.add(twin.id!); line.dup = 'manual'; line.why = `Tu as déjà saisi ${eur(a)} le ${dayLabel(twin.date)}, probablement la même opération` }
     }

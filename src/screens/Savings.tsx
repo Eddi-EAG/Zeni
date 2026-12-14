@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type Pot, type PotType } from '../db'
 import { potBalances, useAccounts } from '../data'
@@ -58,7 +58,7 @@ export function Savings({ today, onAdd }: { today: string; onAdd: (p: AddPreset)
             {list.map((p) => {
               const i = n++
               const bal = balances.get(p.id!) ?? p.initial
-              const pct = p.target ? Math.min(100, (bal / p.target) * 100) : 0
+              const pct = p.target ? Math.max(0, Math.min(100, (bal / p.target) * 100)) : 0
               const need = p.target && p.deadline ? Math.ceil(Math.max(0, p.target - bal) / monthsUntil(month, p.deadline)) : 0
               return (
                 <div className="pot st" key={p.id} style={stagger(i)}>
@@ -106,7 +106,10 @@ export function PotEditor({ pot, onClose }: { pot: Partial<Pot>; onClose: () => 
   const [initial, setInitial] = useState(toInput(pot.initial ?? 0))
   const [accountId, setAccountId] = useState(pot.accountId)
 
+  const busy = useRef(false)
   async function save() {
+    if (busy.current) return
+    busy.current = true // pas de pot en double si on tape deux fois
     const p: Pot = {
       name: name.trim(), type, monthly: parseAmount(monthly), initial: parseAmount(initial),
       target: parseAmount(target) || undefined, deadline: deadline || undefined, accountId,

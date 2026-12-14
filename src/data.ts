@@ -1,17 +1,31 @@
 import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db } from './db'
-import { addMonths, todayISO } from './lib/dates'
+import { db, getKV, setKV } from './db'
+import { addMonths, monthOf, todayISO } from './lib/dates'
 import { computeBudget, sum } from './lib/budget'
+
+/** Charges et épargne prévues d'un mois, figées pendant ce mois (les bilans passés ne bougent plus si on change ses réglages). */
+export interface Plan { charges: number; savings: number }
+export const planKey = (month: string) => `plan:${month}`
+
+/** Enregistre le plan du mois en cours s'il a changé. */
+export async function recordPlan(month: string) {
+  const [charges, pots] = await Promise.all([db.charges.toArray(), db.pots.toArray()])
+  const plan: Plan = { charges: sum(charges.map((c) => c.amount)), savings: sum(pots.map((p) => p.monthly)) }
+  const old = await getKV<Plan | null>(planKey(month), null)
+  if (!old || old.charges !== plan.charges || old.savings !== plan.savings) await setKV(planKey(month), plan)
+}
 
 export async function loadBudget(month: string, today: string) {
   const prev = addMonths(month, -1)
-  const [sources, charges, pots, monthTxs, prevTxs] = await Promise.all([
+  const past = month < monthOf(todayISO())
+  const [sources, charges, pots, monthTxs, prevTxs, plan] = await Promise.all([
     db.sources.toArray(),
     db.charges.toArray(),
     db.pots.toArray(),
     db.txs.where('month').equals(month).toArray(),
     db.txs.where('month').equals(prev).toArray(),
+    past ? getKV<Plan | null>(planKey(month), null) : null,
   ])
   const incomes = [...monthTxs, ...prevTxs]
     .filter((t) => t.kind === 'income' && t.sourceId != null)
@@ -21,8 +35,8 @@ export async function loadBudget(month: string, today: string) {
     today,
     sources: sources.map((s) => ({ id: s.id!, name: s.name, estimate: s.estimate })),
     incomes,
-    charges: sum(charges.map((c) => c.amount)),
-    savings: sum(pots.map((p) => p.monthly)),
+    charges: plan?.charges ?? sum(charges.map((c) => c.amount)),
+    savings: plan?.savings ?? sum(pots.map((p) => p.monthly)),
     fromSavings: -sum(monthTxs.filter((t) => t.kind === 'saving' && t.amount < 0).map((t) => t.amount)),
     expenses: monthTxs.filter((t) => t.kind === 'expense').map((t) => ({ date: t.date, share: t.share })),
   })

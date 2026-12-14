@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, ensureCategories, getKV, setKV } from './db'
+import { db, ensureCategories, scrubImportKeys, getKV, setKV } from './db'
 import { startAutoBackup } from './lib/drive'
 import { askNotificationPermission, isNative, onBackButton, scheduleReminders } from './lib/native'
-import { useToday } from './data'
+import { recordPlan, useToday } from './data'
 import { monthOf } from './lib/dates'
-import { Icon, ToastHost } from './ui/kit'
+import { Icon, ToastHost, closeTopSheet } from './ui/kit'
 import { Backdrop } from './ui/Backdrop'
 import { Home } from './screens/Home'
 import { History } from './screens/History'
@@ -34,8 +34,11 @@ export default function App() {
   const [report, setReport] = useState<string | null>(null)
   const openReport = (m: string) => { setReport(m); if (m < monthOf(today)) setKV('reportSeen', m) }
 
-  useEffect(() => { ensureCategories() }, [])
+  useEffect(() => { ensureCategories(); scrubImportKeys() }, [])
   useEffect(() => startAutoBackup(), [])
+  // fige charges et épargne prévues du mois en cours (pour des bilans passés stables)
+  const planSig = useLiveQuery(async () => JSON.stringify([await db.charges.toArray(), (await db.pots.toArray()).map((p) => p.monthly)]), [])
+  useEffect(() => { if (onboarded && planSig) recordPlan(monthOf(today)) }, [planSig, today, onboarded])
 
   // appli Android : rappel du soir reprogrammé dès qu'on note quelque chose aujourd'hui
   const notedToday = useLiveQuery(() => db.txs.where('date').equals(today).count(), [today])
@@ -54,17 +57,21 @@ export default function App() {
   useEffect(() => {
     let off = () => {}
     onBackButton(() => back.current()).then((f) => { off = f })
+    // test en développement : simuler le bouton retour depuis la console
+    if (import.meta.env.DEV) (window as unknown as { zeniBack?: () => boolean }).zeniBack = () => back.current()
     return () => off()
   }, [])
   useEffect(() => { window.scrollTo(0, 0) }, [tab])
 
   if (onboarded === undefined) return null
+  if (!onboarded || wizard) {
+    // pendant l'assistant relancé, retour = l'annuler ; au tout premier lancement, retour = quitter
+    back.current = () => { if (wizard) { setWizard(false); return true } return false }
+  }
   if (!onboarded || wizard) return <><Backdrop /><Onboarding onDone={() => { setWizard(false); setTab('home') }} onCancel={wizard ? () => setWizard(false) : undefined} /></>
 
   back.current = () => {
-    if (sheet) { setSheet(null); return true }
-    if (report) { setReport(null); return true }
-    if (importing) { setImporting(false); return true }
+    if (closeTopSheet()) return true // toute feuille ouverte, même depuis un écran (pot, avance…), avec son animation
     if (tab !== 'home') { setDir('l'); setTab('home'); return true }
     return false
   }

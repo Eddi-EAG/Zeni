@@ -5,6 +5,8 @@ name: Android
 on:
   push:
     branches: [main]
+    # une modif de doc ne doit pas proposer de « nouvelle version » sur le téléphone
+    paths-ignore: ['**.md', 'lab.html', 'src/lab/**']
   workflow_dispatch:
 
 permissions:
@@ -19,6 +21,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -40,7 +44,9 @@ jobs:
             echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/zeni.p12"
             echo "ZENI_KEYSTORE=$RUNNER_TEMP/zeni.p12" >> "$GITHUB_ENV"
           else
-            echo "::warning::Secret ZENI_KEYSTORE_B64 absent : APK signé avec une clé de test (les mises à jour demanderont de réinstaller)."
+            # sans la clé, l'APK serait signé autrement : Android refuserait la mise à jour et la connexion Google échouerait
+            echo "::error::Secret ZENI_KEYSTORE_B64 absent : rien n'est publié."
+            exit 1
           fi
 
       - name: Compilation
@@ -55,8 +61,13 @@ jobs:
       - name: Publication
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           TAG="v1.0.${{ github.run_number }}"
-          gh release create "$TAG" "$RUNNER_TEMP/Zeni.apk" --title "Zeni $TAG" --notes "Appli Android construite depuis ${GITHUB_SHA::7}. Installer : télécharge Zeni.apk sur ton téléphone et ouvre-le." --latest
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$RUNNER_TEMP/Zeni.apk" --clobber   # relance du même run
+          else
+            gh release create "$TAG" "$RUNNER_TEMP/Zeni.apk" --target "$GITHUB_SHA" --title "Zeni $TAG" --notes "Appli Android construite depuis ${GITHUB_SHA::7}. Installer : télécharge Zeni.apk sur ton téléphone et ouvre-le." --latest
+          fi
           # on ne garde que les 3 dernières versions
           gh release list --limit 100 --json tagName -q '.[3:][].tagName' | xargs -r -I{} gh release delete {} --yes --cleanup-tag

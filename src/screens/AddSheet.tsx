@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { db, deleteTx, getKV, type Tx, type TxKind } from '../db'
-import { useAccounts, useCategories, usePots, useSources, loadBudget } from '../data'
+import { useAccounts, useCategories, usePots, useSources, loadBudget, potBalances } from '../data'
 import { addDays, monthLabel, monthOf, addMonths, todayISO } from '../lib/dates'
 import { eur, parseAmount, toInput } from '../lib/money'
 import { incomeMonthFor } from '../lib/budget'
@@ -45,6 +45,9 @@ export function AddSheet({ preset, onClose }: { preset?: AddPreset; onClose: () 
   const [advance, setAdvance] = useState<Advance>('none')
   const [person, setPerson] = useState('')
   const [friendPart, setFriendPart] = useState('')
+  /** Solde du pot choisi (pour ne pas retirer plus que ce qu'il contient). */
+  const [potBal, setPotBal] = useState<number | null>(null)
+  useEffect(() => { if (potId != null) potBalances().then((m) => setPotBal(m.get(potId) ?? 0)); else setPotBal(null) }, [potId])
 
   // compte par défaut
   useEffect(() => {
@@ -84,6 +87,9 @@ export function AddSheet({ preset, onClose }: { preset?: AddPreset; onClose: () 
   }
 
   const busy = useRef(false)
+  // retrait : pas plus que le solde du pot (en modification, l'ancien retrait est rendu au pot avant de comparer)
+  const overdraw = kind === 'saving' && withdraw && potBal != null &&
+    cents > potBal + (editing && preset?.kind === 'saving' && (preset.amount ?? 0) < 0 && preset.potId === potId ? -(preset.amount ?? 0) : 0)
   const valid =
     cents > 0 &&
     /^\d{4}-\d{2}-\d{2}$/.test(date) &&
@@ -91,7 +97,19 @@ export function AddSheet({ preset, onClose }: { preset?: AddPreset; onClose: () 
     (kind !== 'expense' || advance !== 'gave' || (person.trim() !== '' && friend > 0 && friend < cents)) &&
     (kind !== 'income' || sourceId != null) &&
     (kind !== 'saving' || potId != null) &&
-    (kind !== 'transfer' || (accountId != null && toAccountId != null && accountId !== toAccountId))
+    (kind !== 'transfer' || (accountId != null && toAccountId != null && accountId !== toAccountId)) &&
+    !overdraw
+
+  /** Ce qui manque pour pouvoir valider (affiché sous le bouton). */
+  const missing =
+    !(cents > 0) ? 'Tape un montant.'
+      : kind === 'income' && sourceId == null ? (sources.length ? 'Choisis d’où vient ce revenu.' : 'Ajoute d’abord une source de revenu dans Réglages.')
+      : kind === 'saving' && potId == null ? (pots.length ? 'Choisis un pot.' : 'Crée d’abord un pot dans l’onglet Épargne.')
+      : kind === 'transfer' && (toAccountId == null || accountId === toAccountId) ? (accounts.length < 2 ? 'Il faut au moins deux comptes (Réglages).' : 'Choisis le compte de destination.')
+      : kind === 'expense' && advance !== 'none' && !person.trim() ? 'Indique le prénom.'
+      : kind === 'expense' && advance === 'gave' && !(friend > 0 && friend < cents) ? 'Sa part doit être plus petite que le total.'
+      : overdraw ? `Le pot ne contient que ${eur(potBal ?? 0)}.`
+      : null
 
   async function save() {
     if (!valid || busy.current) return
@@ -99,6 +117,7 @@ export function AddSheet({ preset, onClose }: { preset?: AddPreset; onClose: () 
     const base: Tx = {
       kind, date, amount: cents, share: 0, month: monthOf(date), label: label.trim() || undefined,
       createdAt: preset?.createdAt ?? Date.now(),
+      importKey: preset?.importKey, // une opération importée reste reconnue au prochain import
     }
     if (kind === 'expense') {
       base.categoryId = categoryId
@@ -120,7 +139,8 @@ export function AddSheet({ preset, onClose }: { preset?: AddPreset; onClose: () 
 
     await db.transaction('rw', db.txs, db.ious, async () => {
       // une avance déjà remboursée le reste quand on modifie la dépense
-      const wasSettled = preset?.iouId ? (await db.ious.get(preset.iouId))?.settled ?? false : false
+      const old = preset?.iouId ? await db.ious.get(preset.iouId) : undefined
+      const wasSettled = old?.settled ?? false
       if (preset?.iouId) await db.ious.delete(preset.iouId)
       if (kind === 'expense' && advance !== 'none' && !refund) {
         base.iouId = await db.ious.add({
@@ -130,6 +150,7 @@ export function AddSheet({ preset, onClose }: { preset?: AddPreset; onClose: () 
           date,
           note: label.trim() || categories.find((c) => c.id === categoryId)?.name,
           settled: wasSettled,
+          paid: old?.paid,
         })
       }
       if (editing) await db.txs.put({ ...base, id: preset!.id })
@@ -145,6 +166,7 @@ export function AddSheet({ preset, onClose }: { preset?: AddPreset; onClose: () 
 
   async function remove() {
     if (!preset?.id || busy.current) return
+    if (!confirm('Supprimer cette opération ?')) return
     busy.current = true
     await deleteTx(preset as Tx)
     toast('Supprimé.')
@@ -153,7 +175,7 @@ export function AddSheet({ preset, onClose }: { preset?: AddPreset; onClose: () 
 
   const title = editing ? 'Modifier' : 'Ajouter'
   return (
-    <Sheet title={title} onClose={onClose} closeRef={closeRef} action={editing ? <button className="link" style={{ color: 'var(--pink)' }} onClick={remove}>Supprimer</button> : undefined}>
+    <Sheet title={title} onClose={onClose} closeRef={closeRef}>
       <Seg label="Type">
         {KINDS.map((x) => (
           <button key={x.k} aria-pressed={kind === x.k} onClick={() => setKind(x.k)}>{x.label}</button>
@@ -261,7 +283,7 @@ export function AddSheet({ preset, onClose }: { preset?: AddPreset; onClose: () 
 
       <div className="grid2">
         <label className="field"><span>Date</span>
-          <input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          <input className="input" type="date" value={date} onChange={(e) => { setDate(e.target.value); setMonth(undefined) }} />
         </label>
         <label className="field"><span>Note</span>
           <input className="input" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Optionnel" />
@@ -271,7 +293,11 @@ export function AddSheet({ preset, onClose }: { preset?: AddPreset; onClose: () 
         <p style={{ marginTop: '-8px' }}><button className="link" onClick={() => setDate(addDays(todayISO(), -1))}>C’était hier</button></p>
       )}
 
-      <button className="btn block" disabled={!valid} onClick={save}>{editing ? 'Enregistrer' : 'Ajouter'}</button>
+      <div className="sheet-foot">
+        <button className="btn block" disabled={!valid} onClick={save}>{editing ? 'Enregistrer' : 'Ajouter'}</button>
+        {!valid && missing && <p className="foot-hint">{missing}</p>}
+      </div>
+      {editing && <button className="link danger-link" onClick={remove}>Supprimer cette opération</button>}
     </Sheet>
   )
 }
@@ -284,7 +310,7 @@ async function alertIfOver(date: string) {
     toast(`Budget du mois dépassé de ${eur(-r.monthLeft)}. L’épargne prévue n’est pas touchée.`, 'warn')
   } else if (monthOf(date) === monthOf(today) && r.todayLeft < 0) {
     buzz([30, 60, 30])
-    toast(`Tu dépasses de ${eur(-r.todayLeft)} aujourd’hui. À partir de demain : ${eur(r.tomorrowDaily)} par jour.`, 'warn')
+    toast(`Tu dépasses de ${eur(-r.todayLeft)} aujourd’hui.${r.daysLeft > 1 ? ` À partir de demain : ${eur(r.tomorrowDaily)} par jour.` : ''}`, 'warn')
   } else if (monthOf(date) === monthOf(today)) {
     toast(`Ajouté. Reste aujourd’hui : ${eur(r.todayLeft)}.`)
   } else toast('Ajouté.')

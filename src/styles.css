@@ -7,7 +7,7 @@
   --line: #2d2550;
   --text: #efecf9;
   --muted: #a39cc4;
-  --faint: #6c6590;
+  --faint: #8a83b0;
   --mint: #4dffb4;
   --pink: #ff4f9a;
   --cyan: #46e6ff;
@@ -412,3 +412,16 @@ body::before {
 
 /* feuille qu'on tire au doigt : le défilement ne se propage pas à la page derrière */
 .sheet { overscroll-behavior: contain; }
+
+.warn-text { color: var(--amber); font-size: 14px; margin: var(--s2) 0 0; }
+/* petits boutons icônes (★, ×) : zone de toucher de 44 px */
+.icon-btn { min-width: 44px; min-height: 44px; display: inline-grid; place-items: center; font-size: 20px; }
+
+/* bouton de validation toujours visible en bas de la feuille */
+.sheet-foot { position: sticky; bottom: 0; margin: var(--s3) calc(-1 * var(--s4)) 0; padding: var(--s3) var(--s4) var(--s2); background: linear-gradient(to top, var(--ink-2) 80%, transparent); z-index: 2; }
+.foot-hint { margin: var(--s2) 0 0; text-align: center; font-size: 14px; color: var(--muted); }
+.danger-link { display: block; margin: var(--s4) auto 0; min-height: 44px; color: var(--pink); }
+
+/* feuille ouverte : le message s'affiche en haut et ne capte pas les touchers (il ne cache plus le bouton du bas) */
+body:has(.sheet) .toast { bottom: auto; top: calc(var(--sat) + 12px); pointer-events: none; z-index: 40; }
+@media (prefers-reduced-motion: reduce) { .add-ring { display: none; } }

@@ -9,7 +9,11 @@ export interface Charge { id?: number; name: string; amount: number }
 export type PotType = 'precaution' | 'objectif' | 'long'
 export interface Pot { id?: number; name: string; type: PotType; monthly: number; target?: number; deadline?: string; initial: number; accountId?: number }
 /** direction 'me' = on me doit ; 'them' = je dois. */
-export interface Iou { id?: number; person: string; direction: 'me' | 'them'; amount: number; date: string; note?: string; settled: boolean }
+export interface Iou { id?: number; person: string; direction: 'me' | 'them'; amount: number; date: string; note?: string; settled: boolean
+  /** Déjà remboursé en partie (le montant d'origine reste dans amount). */
+  paid?: number }
+/** Ce qu'il reste à rembourser sur une avance. */
+export const iouLeft = (i: Iou) => Math.max(0, i.amount - (i.paid ?? 0))
 export type TxKind = 'expense' | 'income' | 'transfer' | 'saving'
 export interface Tx {
   id?: number
@@ -92,19 +96,46 @@ export async function deleteTx(tx: Tx) {
 const TABLES = ['accounts', 'categories', 'sources', 'charges', 'pots', 'ious', 'txs', 'kv'] as const
 
 export async function exportAll() {
-  const data: Record<string, unknown[]> = {}
-  for (const t of TABLES) data[t] = await db.table(t).toArray()
+  const data: Record<(typeof TABLES)[number], unknown[]> = {} as never
+  // une seule lecture cohérente de toutes les tables
+  await db.transaction('r', TABLES.map((t) => db.table(t)), async () => {
+    for (const t of TABLES) data[t] = await db.table(t).toArray()
+  })
   return { app: 'zeni', version: 1, exportedAt: new Date().toISOString(), data }
 }
 
+/** Compte ce que contient une sauvegarde (pour la confirmation avant restauration). */
+export function backupSummary(json: unknown) {
+  const d = (json as { data?: Record<string, unknown[]> })?.data
+  return { txs: d?.txs?.length ?? 0, pots: d?.pots?.length ?? 0 }
+}
+
 export async function importAll(json: unknown) {
-  const j = json as { app?: string; data?: Record<string, unknown[]> }
+  const j = json as { app?: string; version?: number; data?: Record<string, unknown[]> }
   if (j?.app !== 'zeni' || !j.data) throw new Error('Ce fichier n’est pas une sauvegarde Zeni.')
+  if ((j.version ?? 1) > 1) throw new Error('Cette sauvegarde vient d’une version plus récente de Zeni : mets l’appli à jour d’abord.')
+  // un fichier incomplet ne doit jamais vider une table
+  if (TABLES.some((t) => !Array.isArray(j.data![t]))) throw new Error('Sauvegarde incomplète : rien n’a été modifié.')
   await db.transaction('rw', TABLES.map((t) => db.table(t)), async () => {
     for (const t of TABLES) {
       await db.table(t).clear()
-      if (j.data![t]?.length) await db.table(t).bulkAdd(j.data![t])
+      if (j.data![t].length) await db.table(t).bulkAdd(j.data![t])
     }
+  })
+  catInit = null
+}
+
+/**
+ * Une fois : retire l'IBAN des identifiants d'import (opérations et lignes déjà vues).
+ * Les anciennes versions l'y mettaient ; on ne veut le garder nulle part.
+ */
+export async function scrubImportKeys() {
+  const strip = (k: string) => k.replace(/^tr:[A-Z0-9]*:(?=\d{4}-\d{2}-\d{2}:)/, 'tr:')
+  await db.transaction('rw', db.txs, db.kv, async () => {
+    const old = await db.txs.filter((t) => !!t.importKey && strip(t.importKey) !== t.importKey).toArray()
+    for (const t of old) await db.txs.update(t.id!, { importKey: strip(t.importKey!) })
+    const seen = await getKV<string[] | null>('importSeen', null)
+    if (seen?.some((k) => strip(k) !== k)) await setKV('importSeen', seen.map(strip))
   })
 }
 

@@ -1,8 +1,6 @@
 package io.github.eddieag.zeni;
 
 import android.content.Intent;
-import android.os.Bundle;
-import androidx.activity.EdgeToEdge;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginHandle;
@@ -15,12 +13,6 @@ import ee.forgr.capacitor.social.login.SocialLoginPlugin;
  * (accès au dossier Drive de Zeni) au module de connexion.
  */
 public class MainActivity extends BridgeActivity implements ModifiedMainActivityForSocialLoginPlugin {
-
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        EdgeToEdge.enable(this);
-    }
 
     @Override
     public void onActivityResult(int requestCode, int resultCode, Intent data) {

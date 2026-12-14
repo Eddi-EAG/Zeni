@@ -32,40 +32,69 @@ export function ToastHost() {
 export type CloseRef = { current: (() => void) | null }
 export function useCloseRef(): CloseRef { return useRef<(() => void) | null>(null) }
 
-export function Sheet({ title, onClose, children, action, closeRef }: {
-  title: string; onClose: () => void; children: ReactNode; action?: ReactNode; closeRef?: CloseRef
+/** Feuilles ouvertes, de la plus ancienne à celle du dessus (pour le bouton retour du téléphone). */
+const openSheets: (() => void)[] = []
+/** Ferme la feuille du dessus. Renvoie false s'il n'y en a aucune. */
+export function closeTopSheet() {
+  const top = openSheets[openSheets.length - 1]
+  if (!top) return false
+  top()
+  return true
+}
+
+/**
+ * canClose : appelé avant toute fermeture (fond, glisser, retour, « Fermer ») ;
+ * renvoyer false garde la feuille ouverte (ex. travail en cours non enregistré).
+ */
+export function Sheet({ title, onClose, children, action, closeRef, canClose }: {
+  title: string; onClose: () => void; children: ReactNode; action?: ReactNode; closeRef?: CloseRef; canClose?: () => boolean
 }) {
   const [closing, setClosing] = useState(false)
   const sheetEl = useRef<HTMLDivElement>(null)
   useEffect(() => { sheetEl.current?.focus({ preventScroll: true }) }, [])
   const done = useRef(onClose)
   done.current = onClose
+  const guard = useRef(canClose)
+  guard.current = canClose
+  /** Fermeture sans condition (après un enregistrement). */
   const close = useCallback(() => {
     setClosing((c) => {
       if (!c) setTimeout(() => done.current(), reducedMotion() ? 0 : 230)
       return true
     })
   }, [])
+  /** Fermeture demandée par l'utilisateur : on vérifie d'abord canClose. */
+  const ask = useCallback(() => { if (guard.current?.() !== false) close(); else snapBack() }, [close])
+  const snapBack = () => {
+    const el = sheetEl.current
+    if (!el) return
+    el.style.transition = 'transform .35s cubic-bezier(.2, 1.3, .4, 1)'
+    el.style.transform = ''
+  }
   if (closeRef) closeRef.current = close
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && close()
+    openSheets.push(ask)
+    return () => { const i = openSheets.lastIndexOf(ask); if (i >= 0) openSheets.splice(i, 1) }
+  }, [ask])
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && ask()
     window.addEventListener('keydown', k)
     document.body.style.overflow = 'hidden'
     return () => {
       window.removeEventListener('keydown', k)
       document.body.style.overflow = ''
     }
-  }, [close])
-  useSwipeDown(sheetEl, close)
+  }, [ask])
+  useSwipeDown(sheetEl, ask)
   // rendue à la racine de la page : toujours au-dessus de la barre du bas, quel que soit l'écran qui l'ouvre
   return createPortal(
     <>
-      <div className={`scrim ${closing ? 'closing' : ''}`} onClick={close} />
+      <div className={`scrim ${closing ? 'closing' : ''}`} onClick={ask} />
       <div ref={sheetEl} tabIndex={-1} className={`sheet ${closing ? 'closing' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
         <div className="sheet-grip" />
         <div className="sheet-head">
           <h3>{title}</h3>
-          {action ?? <button className="link" onClick={close}>Fermer</button>}
+          {action ?? <button className="link sheet-close" onClick={ask}>Fermer</button>}
         </div>
         {children}
       </div>
@@ -109,7 +138,7 @@ function useSwipeDown(ref: { current: HTMLDivElement | null }, close: () => void
       if (dy > Math.min(140, el.offsetHeight * 0.25) || (fast && dy > 40)) {
         el.style.transition = 'transform .2s cubic-bezier(.4, 0, 1, 1)'
         el.style.transform = 'translateY(100%)'
-        close()
+        close() // peut refuser (travail en cours) : la feuille revient alors en place
       } else {
         el.style.transition = 'transform .35s cubic-bezier(.2, 1.3, .4, 1)'
         el.style.transform = ''

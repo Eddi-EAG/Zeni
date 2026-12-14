@@ -3,10 +3,13 @@ const fmt = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' 
 const fmt0 = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 })
 
 export const eur = (cents: number) => fmt.format(cents / 100)
-export const eur0 = (cents: number) => fmt0.format(Math.round(cents / 100))
+export const eur0 = (cents: number) => fmt0.format(Math.round(cents / 100) || 0) // jamais « -0 € »
 
 export function parseAmount(s: string): number {
-  const n = Number(s.replace(/\s/g, '').replace(',', '.'))
+  let t = s.replace(/[\s\u202f\u00a0€]/g, '')
+  // « 1.234,56 » (milliers à la française) : les points sont des séparateurs de milliers
+  if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.')
+  const n = Number(t)
   return Number.isFinite(n) ? Math.round(n * 100) : 0
 }
 

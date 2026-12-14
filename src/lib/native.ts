@@ -28,7 +28,7 @@ const MESSAGES = [
  * À appeler au lancement, au retour dans l'appli, et après chaque ajout.
  */
 export async function scheduleReminders() {
-  if (!isNative()) return
+  if (!isNative() || !(await getKV('onboarded', false))) return
   const { LocalNotifications } = await import('@capacitor/local-notifications')
   const pending = await LocalNotifications.getPending()
   const ours = pending.notifications.filter((n) => n.id >= BASE_ID && n.id < BASE_ID + 50)
@@ -81,7 +81,7 @@ export async function saveReminder(p: ReminderPrefs) {
 export async function onBackButton(handler: () => boolean) {
   if (!isNative()) return () => {}
   const { App } = await import('@capacitor/app')
-  const sub = await App.addListener('backButton', () => { if (!handler()) App.exitApp() })
+  const sub = await App.addListener('backButton', () => { if (!handler()) App.minimizeApp() }) // comme Android : l'appli passe en arrière-plan sans être fermée
   const resume = await App.addListener('resume', () => { scheduleReminders() })
   return () => { sub.remove(); resume.remove() }
 }

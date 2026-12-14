@@ -84,7 +84,8 @@ export function History({ today, onOpen, onImport, onReport }: { today: string; 
       .filter((t) => {
         if (!needle) return true
         const c = categories.find((x) => x.id === t.categoryId)?.name ?? ''
-        return `${t.label ?? ''} ${c} ${(t.amount / 100).toFixed(2)}`.toLowerCase().includes(needle)
+        const amt = (Math.abs(t.amount) / 100).toFixed(2)
+        return `${t.label ?? ''} ${c} ${amt} ${amt.replace('.', ',')}`.toLowerCase().includes(needle)
       })
       .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt)
   }, [txs, filter, catId, q, categories])
@@ -100,19 +101,19 @@ export function History({ today, onOpen, onImport, onReport }: { today: string; 
       <header className="top">
         <h1>Historique</h1>
         <span className="inline">
-          <button className="link" aria-label="Mois précédent" onClick={() => moveMonth(-1)}>‹</button>
+          <button className="link icon-btn" aria-label="Mois précédent" onClick={() => moveMonth(-1)}>‹</button>
           <span className={`sub screen-in-${mdir}`} key={month}>{monthLabel(month)}</span>
-          <button className="link" aria-label="Mois suivant" onClick={() => moveMonth(1)}>›</button>
+          <button className="link icon-btn" aria-label="Mois suivant" onClick={() => moveMonth(1)}>›</button>
         </span>
       </header>
 
       <div className="inline" style={{ marginBottom: 'var(--s3)', gap: 'var(--s2)' }}>
-        <input className="input" type="search" placeholder="Rechercher une note, une catégorie, un montant" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: 1, minWidth: 0 }} />
+        <input className="input" type="search" placeholder="Rechercher" aria-label="Rechercher une note, une catégorie ou un montant" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: 1, minWidth: 0 }} />
         <button className="btn small ghost import-btn" onClick={() => onReport(month)} aria-label={`Bilan de ${monthLabel(month)}`}>{Icon.chart}<span>Bilan</span></button>
         <button className="btn small ghost import-btn" onClick={onImport} aria-label="Importer un relevé PDF">{Icon.upload}<span>PDF</span></button>
       </div>
       <Seg label="Filtrer" style={{ marginBottom: 'var(--s3)' }}>
-        {FILTERS.map((f) => <button key={f.k} aria-pressed={filter === f.k} onClick={() => setFilter(f.k)}>{f.label}</button>)}
+        {FILTERS.map((f) => <button key={f.k} aria-pressed={filter === f.k} onClick={() => { setFilter(f.k); setCatId(null) }}>{f.label}</button>)}
       </Seg>
       {filter === 'expense' && (
         <div className="chips" style={{ marginBottom: 'var(--s3)' }}>

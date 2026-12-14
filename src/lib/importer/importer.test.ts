@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseFrDate, parseMoney, parseTradeRepublic, type PdfItem } from './tradeRepublic'
-import { bankFromIban, classify, cleanLabel, merchantKey } from './classify'
+import { bankFromIban, classify, cleanLabel, importKeyOf, merchantKey, ruleKey } from './classify'
 
 /** Faux relevé (données inventées) qui reprend la mise en page Trade Republic. */
 function row(y: number, day: string, type: string, desc: string, amount: string, isIn: boolean, balance: string): PdfItem[] {
@@ -98,5 +98,18 @@ describe('outils', () => {
     expect(merchantKey('UBER *TRIP')).not.toBe(merchantKey('UBER* EATS'))
     expect(merchantKey('BITSTACK* BITSTACK 33')).toBe(merchantKey('BITSTACK* BITSTACK FC'))
     expect(bankFromIban('FR7640618000000000000000001')).toBe('Boursorama')
+  })
+})
+
+describe('règles apprises et identifiants', () => {
+  const r = (desc: string, amount: number) => ({ date: '2026-11-03', type: 'Virement', desc, amount, balance: 10000, checked: true })
+  it('une règle apprise sur une entrée ne s’applique pas à une sortie', () => {
+    const k = merchantKey('BITSTACK SAS')
+    const rules = { [ruleKey(k, 5000)]: { kind: 'skip' as const } }
+    expect(classify(r('BITSTACK SAS', 5000), 'Jean Test', rules).kind).toBe('skip')
+    expect(classify(r('BITSTACK SAS', -5000), 'Jean Test', rules).kind).not.toBe('skip')
+  })
+  it('l’identifiant d’une ligne ne contient pas d’IBAN', () => {
+    expect(importKeyOf({ date: '2026-11-03', amount: -1250, balance: 10000 })).toBe('tr:2026-11-03:-1250:10000')
   })
 })

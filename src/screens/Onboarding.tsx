@@ -22,6 +22,7 @@ const STEP_TITLES = ['Tes comptes', 'Tes revenus', 'Tes charges fixes', 'Ton ép
 
 export function Onboarding({ onDone, onCancel }: { onDone: () => void; onCancel?: () => void }) {
   const [step, setStep] = useState(0)
+  useEffect(() => { window.scrollTo(0, 0) }, [step])
   const [accounts, setAccounts] = useState<Acc[]>(PRESET_ACCOUNTS)
   const [defaultIdx, setDefaultIdx] = useState(1)
   const [sources, setSources] = useState<Src[]>([

@@ -8,7 +8,11 @@ import type { StatementRow } from './tradeRepublic'
 export type ImportKind = 'expense' | 'refund' | 'settle' | 'transfer-in' | 'transfer-out' | 'saving' | 'skip'
 
 export interface Rule { kind: ImportKind; category?: string; potId?: number }
+/** Clé « COMMERÇANT:out » (sortie) ou « COMMERÇANT:in » (entrée) : un choix appris dans un sens ne s'applique pas à l'autre. */
 export type Rules = Record<string, Rule>
+/** Identifiant d'une ligne de relevé : date, montant et solde après l'opération (jamais l'IBAN). */
+export const importKeyOf = (row: { date: string; amount: number; balance: number }) => `tr:${row.date}:${row.amount}:${row.balance}`
+export const ruleKey = (merchant: string, amount: number) => `${merchant}:${amount < 0 ? 'out' : 'in'}`
 
 export interface Proposal {
   kind: ImportKind
@@ -20,6 +24,8 @@ export interface Proposal {
   key: string
   why: string
   learned: boolean
+  /** Pot retenu la dernière fois (épargne). */
+  potId?: number
 }
 
 /** Mots-clés par catégorie (en majuscules, cherchés dans le libellé nettoyé). */
@@ -102,9 +108,12 @@ export function classify(row: StatementRow, owner: string, rules: Rules): Propos
     }
   }
 
-  const learned = rules[key]
-  if (learned && !(learned.kind === 'refund' && row.amount < 0) && !(learned.kind === 'expense' && row.amount > 0)) {
-    return { ...base, kind: learned.kind, category: learned.category, learned: true, why: 'Comme la dernière fois' }
+  // règle apprise dans le même sens ; les anciennes règles sans sens ne valent que pour dépense (sortie) / remboursement (entrée)
+  const old = rules[key]
+  const learned = rules[ruleKey(key, row.amount)] ??
+    (old && ((old.kind === 'expense' && row.amount < 0) || (old.kind === 'refund' && row.amount > 0)) ? old : undefined)
+  if (learned) {
+    return { ...base, kind: learned.kind, category: learned.category, potId: learned.potId, learned: true, why: 'Comme la dernière fois' }
   }
 
   // Saveback / intérêts : un gain offert par la banque, réinvesti → pas un revenu du budget.

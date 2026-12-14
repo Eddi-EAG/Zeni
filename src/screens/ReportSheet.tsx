@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, setKV, type Pot } from '../db'
+import { db, getKV, setKV, type Pot } from '../db'
 import { loadBudget, potBalances, useCategories } from '../data'
 import { addMonths, daysInMonth, monthLabel, monthOf, todayISO } from '../lib/dates'
 import { eur } from '../lib/money'
@@ -25,7 +25,8 @@ async function loadReport(month: string, today: string) {
     const has = await db.txs.where('month').equals(m).count()
     if (has) leftovers.push((await loadBudget(m, endOf(m))).result.monthLeft)
   }
-  return { current, result, monthTxs, prevTxs, prev2Txs, pots, balances, leftovers }
+  const raised = (await getKV<string | null>('lastSavingsRaise', null)) === month
+  return { current, result, monthTxs, prevTxs, prev2Txs, pots, balances, leftovers, raised }
 }
 
 export function ReportSheet({ month, today, onClose }: { month: string; today: string; onClose: () => void }) {
@@ -34,7 +35,7 @@ export function ReportSheet({ month, today, onClose }: { month: string; today: s
   const cat = (id?: number) => categories.find((c) => c.id === id)
 
   if (!data) return <Sheet title={`Bilan · ${monthLabel(month)}`} onClose={onClose}><p className="muted">Calcul…</p></Sheet>
-  const { current, result: r, monthTxs, prevTxs, prev2Txs, pots, balances, leftovers } = data
+  const { current, result: r, monthTxs, prevTxs, prev2Txs, pots, balances, leftovers, raised } = data
 
   const spentNet = r.spent
   const cats = byCategory(monthTxs, prevTxs)
@@ -59,7 +60,7 @@ export function ReportSheet({ month, today, onClose }: { month: string; today: s
   return (
     <Sheet title={`Bilan · ${monthLabel(month)}`} onClose={onClose}>
       <section className={`report-hero st ${over ? 'over' : ''}`} style={stagger(0)}>
-        <span className="hero-label">{current ? 'Reste ce mois-ci (en cours)' : over ? 'Budget dépassé de' : 'Marge à la fin du mois'}</span>
+        <span className="hero-label">{over ? (current ? 'Déjà dépassé ce mois-ci de' : 'Budget dépassé de') : current ? 'Reste ce mois-ci (en cours)' : 'Marge à la fin du mois'}</span>
         <Neon cents={Math.abs(r.monthLeft)} />
         <p className="muted">
           {over
@@ -151,7 +152,9 @@ export function ReportSheet({ month, today, onClose }: { month: string; today: s
       {!current && (
         <section className="panel report-idea st" style={stagger(6)}>
           <h2 style={{ marginTop: 0 }}>Et le mois prochain ?</h2>
-          {idea.raise > 0 && target ? (
+          {raised ? (
+            <p>C’est fait : ton épargne a été augmentée à partir de ce bilan.</p>
+          ) : idea.raise > 0 && target ? (
             <>
               <p>Sur {leftovers.length > 1 ? `tes ${leftovers.length} derniers mois` : 'ce mois'}, il t’est resté en moyenne {eur(sum(leftovers) / leftovers.length)}.
                 Tu pourrais mettre <b className="num">{eur(idea.raise)}</b> de plus par mois sur <b>{target.name}</b>, et garder l’autre moitié comme marge.</p>

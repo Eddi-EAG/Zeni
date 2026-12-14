@@ -8,6 +8,8 @@ const config: CapacitorConfig = {
   backgroundColor: '#0d0a1c',
   android: { backgroundColor: '#0d0a1c' },
   plugins: {
+    // icônes de la barre d'état toujours claires (fond de l'appli sombre), même si le téléphone est en thème clair
+    SystemBars: { style: 'DARK' },
     LocalNotifications: { smallIcon: 'ic_stat_zeni', iconColor: '#4dffb4' },
     // Connexion Google (sauvegarde Drive) : seul Google est embarqué
     SocialLogin: { providers: { google: true, facebook: false, apple: false, twitter: false }, logLevel: 1 },

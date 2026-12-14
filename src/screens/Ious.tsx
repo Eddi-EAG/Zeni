@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, type Iou } from '../db'
+import { db, iouLeft, type Iou } from '../db'
 import { dayLabel, todayISO } from '../lib/dates'
 import { eur, parseAmount } from '../lib/money'
 import { sum } from '../lib/budget'
@@ -14,8 +14,8 @@ export function Ious({ today }: { today: string }) {
   const [showSettled, setShowSettled] = useState(false)
   const [leaving, setLeaving] = useState<number | null>(null)
   const open = ious.filter((i) => !i.settled)
-  const owedToMe = sum(open.filter((i) => i.direction === 'me').map((i) => i.amount))
-  const iOwe = sum(open.filter((i) => i.direction === 'them').map((i) => i.amount))
+  const owedToMe = sum(open.filter((i) => i.direction === 'me').map(iouLeft))
+  const iOwe = sum(open.filter((i) => i.direction === 'them').map(iouLeft))
 
   // regroupé par personne
   const people = new Map<string, Iou[]>()
@@ -48,7 +48,7 @@ export function Ious({ today }: { today: string }) {
 
       {open.length === 0 && <div className="empty st" style={stagger(2)}>Personne ne te doit rien, et tu ne dois rien à personne.</div>}
       {(() => { let n = 2; return [...people.entries()].map(([person, list]) => {
-        const net = sum(list.map((i) => (i.direction === 'me' ? i.amount : -i.amount)))
+        const net = sum(list.map((i) => (i.direction === 'me' ? iouLeft(i) : -iouLeft(i))))
         return (
           <section key={person}>
             <div className="day-head st" style={stagger(n++)}><span style={{ color: 'var(--text)', fontWeight: 700 }}>{person}</span>
@@ -59,7 +59,7 @@ export function Ious({ today }: { today: string }) {
                 <li key={i.id} className={`row st ${leaving === i.id ? 'row-out' : ''}`} style={stagger(n++)}>
                   <span className="main">
                     <span className="title" style={{ display: 'block' }}>{i.note || (i.direction === 'me' ? 'Avance' : 'Il/elle a payé')}</span>
-                    <span className="meta">{dayLabel(i.date, today)} · {i.direction === 'me' ? 'te doit' : 'tu dois'} <span className="num">{eur(i.amount)}</span></span>
+                    <span className="meta">{dayLabel(i.date, today)} · {i.direction === 'me' ? 'te doit' : 'tu dois'} <span className="num">{eur(iouLeft(i))}</span>{i.paid ? <> (sur {eur(i.amount)})</> : null}</span>
                   </span>
                   <button className={`btn small ghost ${leaving === i.id ? 'done-pop' : ''}`} onClick={() => settle(i)}>{leaving === i.id ? '✓ ' : ''}{i.direction === 'me' ? 'Remboursé' : 'J’ai remboursé'}</button>
                 </li>
@@ -97,8 +97,12 @@ function IouEditor({ onClose }: { onClose: () => void }) {
   const [amount, setAmount] = useState('')
   const [note, setNote] = useState('')
   const cents = parseAmount(amount)
+  const busy = useRef(false)
   async function save() {
+    if (busy.current) return
+    busy.current = true // pas d'avance en double si on tape deux fois
     await db.ious.add({ person: person.trim(), direction, amount: cents, date: todayISO(), note: note.trim() || undefined, settled: false })
+    toast(direction === 'me' ? `${person.trim()} te doit ${eur(cents)}.` : `Tu dois ${eur(cents)} à ${person.trim()}.`)
     close()
   }
   return (
