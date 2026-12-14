@@ -409,3 +409,6 @@ body::before {
   height: calc(var(--sat) * 1.5);
   background: linear-gradient(to bottom, var(--ink) 66%, transparent);
 }
+
+/* feuille qu'on tire au doigt : le défilement ne se propage pas à la page derrière */
+.sheet { overscroll-behavior: contain; }

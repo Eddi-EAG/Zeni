@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Odo } from './Odo'
 import { splitEur } from '../lib/money'
 
@@ -55,7 +56,9 @@ export function Sheet({ title, onClose, children, action, closeRef }: {
       document.body.style.overflow = ''
     }
   }, [close])
-  return (
+  useSwipeDown(sheetEl, close)
+  // rendue à la racine de la page : toujours au-dessus de la barre du bas, quel que soit l'écran qui l'ouvre
+  return createPortal(
     <>
       <div className={`scrim ${closing ? 'closing' : ''}`} onClick={close} />
       <div ref={sheetEl} tabIndex={-1} className={`sheet ${closing ? 'closing' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
@@ -66,8 +69,64 @@ export function Sheet({ title, onClose, children, action, closeRef }: {
         </div>
         {children}
       </div>
-    </>
+    </>,
+    document.body,
   )
+}
+
+/**
+ * Glisser la feuille vers le bas pour la fermer. Le geste démarre seulement quand la feuille est
+ * tout en haut de son défilement (sinon on fait défiler normalement), et jamais depuis un champ ou un curseur.
+ */
+function useSwipeDown(ref: { current: HTMLDivElement | null }, close: () => void) {
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    let startY = 0, startT = 0, dy = 0, active = false, armed = false
+    const reset = () => { el.style.transition = ''; el.style.transform = '' }
+    const down = (e: TouchEvent) => {
+      const t = e.target as HTMLElement
+      if (e.touches.length !== 1 || t.closest('input, textarea, select, [data-noswipe]')) { armed = false; return }
+      armed = el.scrollTop <= 0
+      active = false; dy = 0
+      startY = e.touches[0].clientY; startT = Date.now()
+    }
+    const move = (e: TouchEvent) => {
+      if (!armed) return
+      dy = e.touches[0].clientY - startY
+      if (!active) {
+        if (dy < 6) { if (dy < -6) armed = false; return } // vers le haut : défilement normal
+        if (el.scrollTop > 0) { armed = false; return }
+        active = true
+      }
+      e.preventDefault() // on tire la feuille, la page ne bouge pas
+      el.style.transform = `translateY(${Math.max(0, dy)}px)`
+    }
+    const up = () => {
+      if (!active) { armed = false; return }
+      const fast = dy / Math.max(1, Date.now() - startT) > 0.6
+      active = false; armed = false
+      if (dy > Math.min(140, el.offsetHeight * 0.25) || (fast && dy > 40)) {
+        el.style.transition = 'transform .2s cubic-bezier(.4, 0, 1, 1)'
+        el.style.transform = 'translateY(100%)'
+        close()
+      } else {
+        el.style.transition = 'transform .35s cubic-bezier(.2, 1.3, .4, 1)'
+        el.style.transform = ''
+        setTimeout(reset, 360)
+      }
+    }
+    el.addEventListener('touchstart', down, { passive: true })
+    el.addEventListener('touchmove', move, { passive: false })
+    el.addEventListener('touchend', up)
+    el.addEventListener('touchcancel', up)
+    return () => {
+      el.removeEventListener('touchstart', down)
+      el.removeEventListener('touchmove', move)
+      el.removeEventListener('touchend', up)
+      el.removeEventListener('touchcancel', up)
+    }
+  }, [ref, close])
 }
 
 export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches
