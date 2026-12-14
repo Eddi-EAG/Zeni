@@ -1,9 +1,9 @@
-# Publie l'appli web sur GitHub Pages à chaque envoi sur main.
+# Publie l'appli web sur GitHub Pages. Lancement à la main seulement (onglet Actions → Site → Run workflow) :
+# tant que Pages n'est pas activé sur le dépôt (Settings → Pages → Source « GitHub Actions »), la publication
+# échouerait à chaque envoi et enverrait un mail d'échec. Une fois Pages activé, on pourra remettre « push ».
 name: Site
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:

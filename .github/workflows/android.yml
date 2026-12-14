@@ -6,7 +6,7 @@ on:
   push:
     branches: [main]
     # une modif de doc ne doit pas proposer de « nouvelle version » sur le téléphone
-    paths-ignore: ['**.md', 'lab.html', 'src/lab/**']
+    paths-ignore: ['**.md', 'lab.html', 'src/lab/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:
