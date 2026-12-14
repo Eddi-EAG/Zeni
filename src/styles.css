@@ -427,3 +427,9 @@ body:has(.sheet) .toast { bottom: auto; top: calc(var(--sat) + 12px); pointer-ev
 @media (prefers-reduced-motion: reduce) { .add-ring { display: none; } }
 /* animation de la bande défilante en pause sous une feuille */
 body:has(> .sheet) .tape-in { animation-play-state: paused; }
+
+/* placements : valeur du jour sous le solde versé */
+.pot-worth { display: grid; gap: 2px; margin-top: var(--s2); font-size: 14px; }
+.pot-worth .btn { justify-self: start; margin-top: var(--s2); }
+.field-label { display: block; color: var(--muted); font-size: 14px; margin-bottom: 6px; }
+.pot-worth b.num { white-space: nowrap; }

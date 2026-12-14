@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { db, deleteTx, getKV, type Tx, type TxKind } from '../db'
 import { useAccounts, useCategories, usePots, useSources, loadBudget, potBalances } from '../data'
+import { fmtUnits, parseUnits } from '../lib/assets'
 import { addDays, monthLabel, monthOf, addMonths, todayISO } from '../lib/dates'
 import { eur, parseAmount, toInput } from '../lib/money'
 import { incomeMonthFor } from '../lib/budget'
@@ -45,6 +46,8 @@ export function AddSheet({ preset, onClose }: { preset?: AddPreset; onClose: () 
   const [advance, setAdvance] = useState<Advance>('none')
   const [person, setPerson] = useState('')
   const [friendPart, setFriendPart] = useState('')
+  /** Pot bitcoin : BTC achetés ou vendus avec ce versement (optionnel). */
+  const [btc, setBtc] = useState(preset?.units ? fmtUnits(Math.abs(preset.units)) : '')
   /** Solde du pot choisi (pour ne pas retirer plus que ce qu'il contient). */
   const [potBal, setPotBal] = useState<number | null>(null)
   useEffect(() => { setPotBal(null); if (potId != null) potBalances().then((m) => setPotBal(m.get(potId) ?? 0)); else setPotBal(null) }, [potId])
@@ -133,6 +136,8 @@ export function AddSheet({ preset, onClose }: { preset?: AddPreset; onClose: () 
       base.potId = potId
       base.accountId = accountId
       if (withdraw) base.amount = -cents
+      const u = pots.find((p) => p.id === potId)?.asset === 'btc' ? parseUnits(btc) : 0
+      if (u > 0) base.units = withdraw ? -u : u
     } else {
       base.accountId = accountId
       base.toAccountId = toAccountId
@@ -282,6 +287,11 @@ export function AddSheet({ preset, onClose }: { preset?: AddPreset; onClose: () 
             </label>
           )}
         </div>
+      )}
+      {kind === 'saving' && pots.find((p) => p.id === potId)?.asset === 'btc' && (
+        <label className="field"><span>{withdraw ? 'BTC vendus' : 'BTC achetés'} (optionnel)</span>
+          <input className="input num" inputMode="decimal" placeholder="0,00012" value={btc} onChange={(e) => setBtc(e.target.value.replace(/[^\d,.]/g, ''))} />
+        </label>
       )}
       {kind === 'transfer' && <p className="muted">Un virement entre tes comptes ne compte pas comme une dépense.</p>}
       {kind === 'saving' && withdraw && (

@@ -1,18 +1,20 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type Pot, type PotType } from '../db'
 import { potBalances, useAccounts } from '../data'
-import { monthOf } from '../lib/dates'
+import { monthOf, todayISO } from '../lib/dates'
 import { eur, parseAmount, toInput } from '../lib/money'
 import { sum } from '../lib/budget'
 import { MoneyInput, Sheet, toast, Seg, stagger, useCloseRef } from '../ui/kit'
 import { Odo } from '../ui/Odo'
 import type { AddPreset } from './AddSheet'
+import { scheduleReminders } from '../lib/native'
+import { btcUnits, fmtUnits, parseUnits, staleValue, useBtcPrice } from '../lib/assets'
 
 export const POT_TYPES: { k: PotType; label: string; help: string }[] = [
   { k: 'precaution', label: 'Précaution', help: 'Ton matelas de sécurité (LEP). Vise environ 3 mois de dépenses.' },
   { k: 'objectif', label: 'Objectif', help: 'Un achat ou un projet avec un montant et une date.' },
-  { k: 'long', label: 'Long terme', help: 'Ce que tu verses sur PEA, ETF ou crypto. On compte seulement tes versements.' },
+  { k: 'long', label: 'Long terme', help: 'Ce que tu verses sur PEA, ETF ou crypto. Ton budget compte seulement tes versements ; la valeur du jour est affichée à côté.' },
 ]
 
 function monthsUntil(from: string, deadline: string) {
@@ -33,6 +35,16 @@ export function Savings({ today, onAdd }: { today: string; onAdd: (p: AddPreset)
   const taken = -sum(savedThisMonth.filter((t) => t.amount < 0).map((t) => t.amount))
   const total = sum([...balances.values()])
 
+  // placements qui bougent : valeur du jour (information seulement, le budget n'en tient pas compte)
+  const hasBtc = pots.some((p) => p.asset === 'btc')
+  const price = useBtcPrice(hasBtc)
+  const allSaves = useLiveQuery(() => hasBtc ? db.txs.where('kind').equals('saving').toArray() : [], [hasBtc]) ?? []
+  const worth = (p: Pot): number | null =>
+    p.asset === 'btc' ? (price ? Math.round(btcUnits(p, allSaves) * price.eur * 100) : null)
+      : p.asset === 'manual' && p.value != null ? p.value : null
+  const hasAssets = pots.some((p) => worth(p) != null)
+  const totalWorth = sum(pots.map((p) => worth(p) ?? balances.get(p.id!) ?? p.initial))
+
   return (
     <>
       <header className="top">
@@ -41,7 +53,8 @@ export function Savings({ today, onAdd }: { today: string; onAdd: (p: AddPreset)
       </header>
 
       <div className="panel totals st" style={{ marginTop: 0 }}>
-        <div><span>Total épargné</span><span className="num savings-total" aria-label={eur(total)}><Odo text={eur(total)} /></span></div>
+        <div><span>Total versé</span><span className="num savings-total" aria-label={eur(total)}><Odo text={eur(total)} /></span></div>
+        {hasAssets && <div><span>Valeur aujourd’hui</span><span className={`num ${totalWorth >= total ? 'pos' : 'neg'}`}>{eur(totalWorth)}</span></div>}
         <div><span className="muted">Prévu ce mois (déjà retiré du budget)</span><span className="num muted">{eur(planned)}</span></div>
         <div><span className="muted">Versé ce mois</span><span className="num muted" aria-label={eur(done)}><Odo text={eur(done)} /></span></div>
         {taken > 0 && <div><span className="muted">Repris ce mois (ajouté au budget)</span><span className="num muted">+{eur(taken)}</span></div>}
@@ -67,6 +80,24 @@ export function Savings({ today, onAdd }: { today: string; onAdd: (p: AddPreset)
                     <button className="link pot-name" style={{ color: 'var(--text)' }} onClick={() => setEdit(p)}>{p.name}</button>
                     <span className="pot-bal" aria-label={eur(bal)}><Odo text={eur(bal)} /></span>
                   </div>
+                  {p.asset && (() => {
+                    const w = worth(p)
+                    const gain = w != null ? w - bal : 0
+                    const pctGain = bal > 0 ? Math.round((gain / bal) * 1000) / 10 : null
+                    return (
+                      <div className="pot-worth">
+                        {w == null
+                          ? <span className="muted">{p.asset === 'btc' ? 'Prix du bitcoin indisponible (hors ligne ?)' : 'Valeur pas encore saisie'}</span>
+                          : <span>Vaut <b className="num">{eur(w)}</b> aujourd’hui{bal > 0 && <> · <b className={`num ${gain >= 0 ? 'pos' : 'neg'}`}>{gain >= 0 ? '+' : '−'}{eur(Math.abs(gain))}{pctGain != null ? ` (${gain >= 0 ? '+' : '−'}${Math.abs(pctGain).toLocaleString('fr-FR')} %)` : ''}</b></>}</span>}
+                        <span className="muted" style={{ fontSize: 13 }}>
+                          {p.asset === 'btc'
+                            ? <>{fmtUnits(btcUnits(p, allSaves))} BTC{price ? <> · 1 BTC = {eur(Math.round(price.eur * 100))}</> : null}</>
+                            : p.valuedAt ? <>Valeur notée le {new Date(p.valuedAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}</> : null}
+                        </span>
+                        {staleValue(p, today) && <button className="btn small ghost" onClick={() => setEdit(p)}>Mettre à jour la valeur</button>}
+                      </div>
+                    )
+                  })()}
                   {p.target ? (
                     <>
                       <div className="gauge" role="progressbar" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${pct}%`, ...stagger(i) }} /></div>
@@ -107,6 +138,12 @@ export function PotEditor({ pot, onClose }: { pot: Partial<Pot>; onClose: () => 
   const [deadline, setDeadline] = useState(pot.deadline ?? '')
   const [initial, setInitial] = useState(toInput(pot.initial ?? 0))
   const [accountId, setAccountId] = useState(pot.accountId)
+  const [asset, setAsset] = useState<'' | 'btc' | 'manual'>(pot.asset ?? '')
+  // bitcoin : on affiche la quantité totale détenue (base + achats notés)
+  const saves = useLiveQuery(() => pot.id ? db.txs.where('kind').equals('saving').filter((t) => t.potId === pot.id).toArray() : [], [pot.id])
+  const [units, setUnits] = useState<string | null>(null)
+  useEffect(() => { if (saves && units == null) setUnits(pot.asset === 'btc' ? fmtUnits(btcUnits(pot as Pot, saves)) : '') }, [saves])
+  const [value, setValue] = useState(toInput(pot.value ?? 0))
 
   const busy = useRef(false)
   async function save() {
@@ -117,9 +154,20 @@ export function PotEditor({ pot, onClose }: { pot: Partial<Pot>; onClose: () => 
       // objectif et date ne valent que pour les types qui les affichent
       target: type !== 'long' ? parseAmount(target) || undefined : undefined,
       deadline: type === 'objectif' ? deadline || undefined : undefined, accountId,
+      asset: asset || undefined,
+    }
+    if (asset === 'btc') {
+      // la quantité tapée est le total : la base = total − achats déjà notés sur les versements
+      const noted = (saves ?? []).reduce((s, t) => s + (t.units ?? 0), 0)
+      p.units = Math.round((parseUnits(units ?? '') - noted) * 1e8) / 1e8
+    }
+    if (asset === 'manual') {
+      p.value = parseAmount(value)
+      p.valuedAt = p.value === pot.value && pot.valuedAt ? pot.valuedAt : todayISO()
     }
     if (pot.id) await db.pots.put({ ...p, id: pot.id })
     else await db.pots.add(p)
+    scheduleReminders() // rappel du 1er du mois si un placement est suivi à la main
     toast('Pot enregistré. Budget recalculé.')
     close()
   }
@@ -147,6 +195,24 @@ export function PotEditor({ pot, onClose }: { pot: Partial<Pot>; onClose: () => 
           <label className="field"><span>Objectif</span><MoneyInput value={target} onChange={setTarget} placeholder="Optionnel" /></label>
           {type === 'objectif' && <label className="field"><span>Pour quand</span><input className="input" type="month" value={deadline} onChange={(e) => setDeadline(e.target.value)} /></label>}
         </div>
+      )}
+      <span className="field-label">Sa valeur bouge (bourse, crypto) ?</span>
+      <Seg label="Valeur suivie" style={{ marginBottom: 'var(--s3)' }}>
+        <button aria-pressed={asset === ''} onClick={() => setAsset('')}>Non</button>
+        <button aria-pressed={asset === 'btc'} onClick={() => setAsset('btc')}>Bitcoin</button>
+        <button aria-pressed={asset === 'manual'} onClick={() => setAsset('manual')}>À la main</button>
+      </Seg>
+      {asset === 'btc' && (
+        <label className="field"><span>Bitcoins détenus aujourd’hui (BTC)</span>
+          <input className="input num" inputMode="decimal" placeholder="0,0123" value={units ?? ''} onChange={(e) => setUnits(e.target.value.replace(/[^\d,.]/g, ''))} />
+          <small className="muted">Le prix est mis à jour tout seul. Tu pourras ajouter les BTC achetés à chaque versement.</small>
+        </label>
+      )}
+      {asset === 'manual' && (
+        <label className="field"><span>Valeur aujourd’hui (celle affichée par ta banque)</span>
+          <MoneyInput value={value} onChange={setValue} />
+          <small className="muted">Un rappel le 1er de chaque mois pour la mettre à jour.</small>
+        </label>
       )}
       <label className="field"><span>Compte</span>
         <select className="input" value={accountId ?? ''} onChange={(e) => setAccountId(e.target.value ? Number(e.target.value) : undefined)}>

@@ -7,7 +7,14 @@ export interface Category { id?: number; name: string; hue: number; order: numbe
 export interface IncomeSource { id?: number; name: string; rollover: boolean; estimate: number }
 export interface Charge { id?: number; name: string; amount: number }
 export type PotType = 'precaution' | 'objectif' | 'long'
-export interface Pot { id?: number; name: string; type: PotType; monthly: number; target?: number; deadline?: string; initial: number; accountId?: number }
+export interface Pot { id?: number; name: string; type: PotType; monthly: number; target?: number; deadline?: string; initial: number; accountId?: number
+  /** Placement dont la valeur bouge : 'btc' = prix suivi tout seul, 'manual' = valeur tapée de temps en temps. */
+  asset?: 'btc' | 'manual'
+  /** Bitcoin : quantité de base (les achats notés sur les versements s'y ajoutent). */
+  units?: number
+  /** Valeur saisie à la main (centimes) et sa date. */
+  value?: number
+  valuedAt?: string }
 /** direction 'me' = on me doit ; 'them' = je dois. */
 export interface Iou { id?: number; person: string; direction: 'me' | 'them'; amount: number; date: string; note?: string; settled: boolean
   /** Déjà remboursé en partie (le montant d'origine reste dans amount). */
@@ -29,6 +36,8 @@ export interface Tx {
   toAccountId?: number
   sourceId?: number
   potId?: number
+  /** Versement sur un pot bitcoin : BTC achetés (négatif = vendus). */
+  units?: number
   iouId?: number
   label?: string
   /** Identifiant de la ligne de relevé d'où vient l'opération (évite les doublons à l'import). */

@@ -6,7 +6,7 @@ import { sum } from '../lib/budget'
 import { todayISO } from '../lib/dates'
 import { MoneyInput, catColor, toast } from '../ui/kit'
 import { ago, backupWithCheck, disconnect, firstConnect, forgetDevice, listBackups, restore, useDriveState, type Backup } from '../lib/drive'
-import { askNotificationPermission, getReminder, isNative, saveReminder, type ReminderPrefs } from '../lib/native'
+import { askNotificationPermission, getReminder, isNative, notificationStatus, saveReminder, testNotification, type ReminderPrefs } from '../lib/native'
 
 const KIND_LABEL: Record<AccountKind, string> = { courant: 'Courant', epargne: 'Épargne', invest: 'Investissement', especes: 'Espèces' }
 
@@ -148,8 +148,19 @@ function DriveSection() {
 /** Rappel du soir (appli Android uniquement). */
 function ReminderSection() {
   const [p, setP] = useState<ReminderPrefs | null>(null)
-  useEffect(() => { getReminder().then(setP) }, [])
+  const [perm, setPerm] = useState<string | null>(null)
+  useEffect(() => {
+    getReminder().then(setP)
+    const check = () => notificationStatus().then(setPerm)
+    check()
+    document.addEventListener('visibilitychange', check) // retour depuis les réglages Android
+    return () => document.removeEventListener('visibilitychange', check)
+  }, [])
   if (!p) return null
+  async function allow() {
+    if (await askNotificationPermission()) { setPerm('granted'); await saveReminder(p!); toast('Notifications activées.') }
+    else { setPerm('denied'); toast('Android les bloque : Réglages du téléphone → Applis → Zeni → Notifications → Autoriser.', 'warn') }
+  }
   const time = `${String(p.hour).padStart(2, '0')}:${String(p.minute).padStart(2, '0')}`
   async function update(next: ReminderPrefs) {
     if (next.on && !(await askNotificationPermission())) {
@@ -162,13 +173,22 @@ function ReminderSection() {
   return (
     <>
       <h2>Rappel du soir</h2>
-      <p className="muted" style={{ fontSize: 14 }}>Une notification si tu n’as rien noté de la journée. Rien n’est envoyé si tu as déjà ajouté une dépense.</p>
+      <p className="muted" style={{ fontSize: 14 }}>Une notification chaque soir pour penser à noter tes dépenses (à quelques minutes près).</p>
+      {perm && perm !== 'granted' && (
+        <div className="panel" style={{ marginBottom: 'var(--s3)' }}>
+          <p className="warn-text" style={{ marginTop: 0 }}>Les notifications de Zeni sont bloquées sur ce téléphone : aucun rappel ne peut arriver.</p>
+          <button className="btn small" onClick={allow}>Autoriser les notifications</button>
+        </div>
+      )}
       <label className="check">
         <input type="checkbox" checked={p.on} onChange={(e) => update({ ...p, on: e.target.checked })} />
         <span>Me le rappeler à</span>
         <input className="input" type="time" value={time} style={{ maxWidth: 130 }} disabled={!p.on}
           onChange={(e) => { const [h, m] = e.target.value.split(':').map(Number); if (!Number.isNaN(h)) update({ ...p, hour: h, minute: m || 0 }) }} />
       </label>
+      {perm === 'granted' && (
+        <button className="btn small ghost" onClick={() => testNotification().then(() => toast('Notification d’essai dans 5 secondes.')).catch(() => toast('Impossible d’envoyer l’essai.', 'warn'))}>Envoyer une notification d’essai</button>
+      )}
     </>
   )
 }

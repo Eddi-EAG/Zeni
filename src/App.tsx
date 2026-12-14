@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, ensureCategories, scrubImportKeys, getKV, setKV } from './db'
 import { startAutoBackup } from './lib/drive'
-import { askNotificationPermission, isNative, onBackButton, scheduleReminders } from './lib/native'
+import { askNotificationPermission, isNative, notificationStatus, onBackButton, scheduleReminders } from './lib/native'
 import { recordPlan, useToday } from './data'
 import { monthOf } from './lib/dates'
 import { Icon, ToastHost, closeTopSheet } from './ui/kit'
@@ -45,10 +45,12 @@ export default function App() {
   useEffect(() => { if (onboarded) scheduleReminders() }, [notedToday, onboarded])
   useEffect(() => {
     if (!onboarded || !isNative()) return
-    getKV('notifAsked', false).then(async (asked) => {
+    // demandé une fois au premier lancement, et une fois de plus avec cette version (les rappels n'arrivaient pas)
+    getKV('notifAsked2', false).then(async (asked) => {
       if (asked) return
-      await setKV('notifAsked', true)
-      if (await askNotificationPermission()) scheduleReminders()
+      await setKV('notifAsked2', true)
+      if ((await notificationStatus()) !== 'granted' && !(await askNotificationPermission())) return
+      scheduleReminders()
     })
   }, [onboarded])
 
