@@ -28,6 +28,14 @@
 .skin-card.on .skin-state { background: var(--mint); color: var(--ink); }
 .skin-card.on .skin-state::before { content: '✓ '; }
 
+/* mode soir */
+.night { margin: var(--s2) 0 var(--s4); }
+.night-title { margin: 0 0 4px; font-size: 16px; }
+.night-help { font-size: 14px; margin: 0 0 var(--s2); }
+.night-hours { display: flex; align-items: center; gap: var(--s2); margin: 0 0 var(--s3); color: var(--muted); font-size: 14px; }
+.night-hours .night-time { flex: 0 0 116px; width: 116px; padding: 8px 10px; }
+.night .seg button { font-size: 13px; }
+
 /* aperçus : dessinés dans les couleurs de chaque skin, quelle que soit la skin en cours */
 .skin-prev { position: relative; display: block; height: 132px; border-radius: 14px; overflow: hidden; padding: 12px; isolation: isolate; }
 .pv-bg { position: absolute; inset: 0; z-index: -1; }
@@ -78,7 +86,16 @@ body:has(> .sheet) .skbg i { animation-play-state: paused; }
 [data-calm] button.row:active { background: color-mix(in srgb, var(--text) 6%, transparent); }
 [data-calm] .row { border-bottom-color: var(--row-line, var(--ink-3)); }
 [data-calm] .seg::before { box-shadow: none; }
-[data-calm] .chip[aria-pressed='true'] { box-shadow: none; }
+/* pastille choisie : les skins calmes redéfinissent le fond des pastilles, on remet donc une marque nette
+   (sélecteur plus fort que « [data-skin=…] .chip ») : teinte de sa couleur, bord épais, texte en gras */
+[data-calm] .chip[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1px var(--c, var(--accent));
+  border-color: var(--c, var(--accent));
+  background: color-mix(in srgb, var(--c, var(--accent)) 24%, var(--ink-2));
+  color: var(--text); font-weight: 750;
+}
+[data-calm] .chip[aria-pressed='true'] .dot { transform: scale(1.35); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c, var(--accent)) 30%, transparent); }
+.chip .dot { transition: transform .25s cubic-bezier(.3, 1.6, .5, 1); }
 [data-calm] .nav button[aria-current='page'] svg { filter: none; color: var(--accent); }
 [data-calm] .nav-pill { box-shadow: none; background: var(--accent); }
 [data-calm] .add-ring { border-color: var(--accent); }

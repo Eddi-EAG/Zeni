@@ -16,7 +16,7 @@ import { Onboarding } from './screens/Onboarding'
 import { AddSheet, type AddPreset } from './screens/AddSheet'
 import { ImportSheet } from './screens/ImportSheet'
 import { ReportSheet } from './screens/ReportSheet'
-import { useSkin } from './skins/skin'
+import { useDark, useSkin } from './skins/skin'
 import { SkinBackdrop } from './skins/SkinBackdrop'
 import { SkinPicker } from './skins/SkinPicker'
 
@@ -37,7 +37,8 @@ export default function App() {
   const [report, setReport] = useState<string | null>(null)
   const [skinsOpen, setSkinsOpen] = useState(false)
   const skin = useSkin()
-  const bg = (curves: boolean) => (skin === 'neon' ? <Backdrop curves={curves} /> : <SkinBackdrop key={skin} skin={skin} />)
+  const dark = useDark()
+  const bg = (curves: boolean) => (skin === 'neon' ? <Backdrop curves={curves} /> : <SkinBackdrop key={`${skin}${dark ? '-nuit' : ''}`} skin={skin} dark={dark} />)
   const openReport = (m: string) => { setReport(m); if (m < monthOf(today)) setKV('reportSeen', m) }
 
   useEffect(() => { ensureCategories(); scrubImportKeys() }, [])

@@ -1,13 +1,14 @@
-import { Sheet } from '../ui/kit'
+import { Seg, Sheet } from '../ui/kit'
 import { buzz } from '../lib/fx'
-import { SKINS, setSkin, useSkin, type SkinId } from './skin'
+import { SKINS, inNight, setNight, setSkin, useChosenSkin, useNight, type NightAs, type SkinId } from './skin'
 
 /**
  * Sélecteur de skins, façon vestiaire de jeu vidéo : une carte par skin avec son aperçu,
  * « Équipé » sur celle en cours. Toucher une carte l'équipe tout de suite.
  */
 export function SkinPicker({ onClose }: { onClose: () => void }) {
-  const skin = useSkin()
+  // la skin choisie (celle de la journée), même si le mode soir en affiche une autre
+  const skin = useChosenSkin()
   return (
     <Sheet title="Skins" onClose={onClose}>
       <p className="muted skin-intro">Change l’apparence de toute l’appli. Tes données ne bougent pas.</p>
@@ -27,7 +28,56 @@ export function SkinPicker({ onClose }: { onClose: () => void }) {
           </button>
         ))}
       </div>
+      <NightSection chosen={skin} />
     </Sheet>
+  )
+}
+
+const NIGHT_CHOICES: { k: NightAs; label: string }[] = [
+  { k: 'lavande', label: 'Lavande' },
+  { k: 'givre', label: 'Givré' },
+  { k: 'neon', label: 'Néon' },
+  { k: 'mosaique', label: 'Mosaïque' },
+]
+const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+const toMin = (s: string) => { const [h, m] = s.split(':').map(Number); return Number.isNaN(h) ? null : h * 60 + (m || 0) }
+
+/** Mode soir : Lavande passe toute seule en sombre aux heures choisies. */
+function NightSection({ chosen }: { chosen: SkinId }) {
+  const p = useNight()
+  const active = chosen === 'lavande' && p.on && inNight(p)
+  return (
+    <section className="night">
+      <h3 className="night-title">Le soir</h3>
+      <p className="muted night-help">
+        {chosen === 'lavande'
+          ? 'Lavande est clair : aux heures choisies, l’appli passe en sombre toute seule, puis revient le matin.'
+          : 'S’applique quand Lavande est équipé (les autres skins sont déjà sombres).'}
+      </p>
+      <label className="check">
+        <input type="checkbox" checked={p.on} onChange={(e) => setNight({ ...p, on: e.target.checked })} />
+        <span>Passer en sombre le soir</span>
+      </label>
+      {p.on && (
+        <>
+          <div className="night-hours">
+            <span>de</span>
+            <input className="input night-time" type="time" value={hhmm(p.from)} aria-label="Début du mode soir"
+              onChange={(e) => { const m = toMin(e.target.value); if (m != null) setNight({ ...p, from: m }) }} />
+            <span>à</span>
+            <input className="input night-time" type="time" value={hhmm(p.to)} aria-label="Fin du mode soir"
+              onChange={(e) => { const m = toMin(e.target.value); if (m != null) setNight({ ...p, to: m }) }} />
+          </div>
+          <span className="field-label">Le soir, afficher (Lavande = sa version sombre)</span>
+          <Seg label="Skin du soir" style={{ marginBottom: 'var(--s3)' }}>
+            {NIGHT_CHOICES.map((c) => (
+              <button key={c.k} aria-pressed={p.as === c.k} onClick={() => { buzz(8); setNight({ ...p, as: c.k }) }}>{c.label}</button>
+            ))}
+          </Seg>
+        </>
+      )}
+      {active && <p className="muted night-help">Mode soir en cours, jusqu’à {hhmm(p.to).replace(':', ' h ').replace(' h 00', ' h')}.</p>}
+    </section>
   )
 }
 

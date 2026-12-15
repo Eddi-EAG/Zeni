@@ -9,13 +9,14 @@ import type { SkinId } from './skin'
  * Mosaïque : pointillés et pixels en CSS fixe.
  * Une dépense fait « respirer » le fond ; un dépassement fait apparaître une tache chaude.
  */
-export function SkinBackdrop({ skin }: { skin: Exclude<SkinId, 'neon'> }) {
-  return skin === 'mosaique' ? <MosaicBg /> : <BlobBg skin={skin} />
+export function SkinBackdrop({ skin, dark }: { skin: Exclude<SkinId, 'neon'>; dark?: boolean }) {
+  return skin === 'mosaique' ? <MosaicBg /> : <BlobBg skin={skin === 'lavande' && dark ? 'lavandeNuit' : skin} />
 }
 
 type Blob = { rgb: string; a: number; x: number; y: number; r: number; dx: number; dy: number; period: number; phase: number }
 
-const BLOBS: Record<'givre' | 'lavande', { bg: string; blobs: Blob[]; warm: Blob }> = {
+type BlobSkin = 'givre' | 'lavande' | 'lavandeNuit'
+const BLOBS: Record<BlobSkin, { bg: string; blobs: Blob[]; warm: Blob }> = {
   givre: {
     bg: '#0e0f1a',
     blobs: [
@@ -34,12 +35,22 @@ const BLOBS: Record<'givre' | 'lavande', { bg: string; blobs: Blob[]; warm: Blob
     ],
     warm: { rgb: '255,170,170', a: 0.85, x: 0.9, y: 0.85, r: 0.8, dx: -0.1, dy: -0.08, period: 24, phase: 0.6 },
   },
+  // Lavande sombre : mêmes taches, en lueurs discrètes sur un violet très foncé (lisible au lit, sans éblouir)
+  lavandeNuit: {
+    bg: '#15121f',
+    blobs: [
+      { rgb: '124,92,255', a: 0.34, x: 0.0, y: 0.3, r: 0.75, dx: 0.14, dy: 0.1, period: 26, phase: 0 },
+      { rgb: '255,122,184', a: 0.2, x: 0.95, y: 0.05, r: 0.65, dx: -0.12, dy: 0.14, period: 32, phase: 1.7 },
+      { rgb: '90,150,255', a: 0.18, x: 0.6, y: 1.0, r: 0.65, dx: 0.18, dy: -0.1, period: 29, phase: 3.1 },
+    ],
+    warm: { rgb: '255,80,120', a: 0.3, x: 0.9, y: 0.85, r: 0.8, dx: -0.1, dy: -0.08, period: 24, phase: 0.6 },
+  },
 }
 
 const SCALE = 0.1 // l'image fait 1/10 de l'écran
 const FRAME = 50 // ms entre deux images (20 par seconde suffisent pour une dérive lente)
 
-function BlobBg({ skin }: { skin: 'givre' | 'lavande' }) {
+function BlobBg({ skin }: { skin: BlobSkin }) {
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const canvas = ref.current!

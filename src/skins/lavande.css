@@ -90,3 +90,37 @@
 
 /* bilan du mois : le dégradé suit la largeur du chiffre */
 [data-skin='lavande'] .report-hero .neon { display: inline-flex; padding-right: 4px; }
+
+/* ═══════════ Lavande sombre (mode soir) ═══════════
+   Même mise en page que Lavande ; couleurs inversées sur un violet très foncé, contrastes adoucis pour le soir. */
+[data-skin='lavande'][data-dark] {
+  --ink: #15121f; --ink-2: #1d1929; --ink-3: #2a2540; --line: #3a3352;
+  --text: #ece8fa; --muted: #a59dc2; --faint: #8a82a6;
+  --mint: #4fd6a4; --pink: #ff6f9f; --cyan: #a08bff; --amber: #f2b84b;
+  --accent: #a08bff; --g1: #9b82ff; --g2: #ff8cc6;
+  --card: rgb(255 255 255 / .055); --card-line: rgb(255 255 255 / .09); --row-line: rgb(255 255 255 / .07);
+  --cat-s: 70%; --cat-l: 66%;
+  color-scheme: dark;
+}
+[data-skin='lavande'][data-dark] .glass,
+[data-skin='lavande'][data-dark] .panel, [data-skin='lavande'][data-dark] .app .list, [data-skin='lavande'][data-dark] .report-card { box-shadow: 0 12px 30px -18px rgb(0 0 0 / .6); }
+[data-skin='lavande'][data-dark] .row .dot { box-shadow: inset 0 0 0 40px rgb(21 18 31 / .55); }
+[data-skin='lavande'][data-dark] .lv-hero .neon, [data-skin='lavande'][data-dark] .report-hero .neon {
+  background-image: linear-gradient(100deg, #a58bff 0%, #c98af0 17%, #ff8cc6 33%, #ffe2f1 40%, #ff8cc6 47%, #a58bff 66%, #a58bff 100%);
+}
+[data-skin='lavande'][data-dark] .lv-hero .neon.over { background-image: linear-gradient(90deg, #ff6f9f, #ff9a8a); }
+[data-skin='lavande'][data-dark] .lv-bars i { background: rgb(160 139 255 / .24); }
+[data-skin='lavande'][data-dark] .lv-bars .hot i { background: rgb(255 111 159 / .34); }
+[data-skin='lavande'][data-dark] .btn.ghost { background: rgb(255 255 255 / .05); }
+[data-skin='lavande'][data-dark] .btn.amber { background: var(--amber); }
+[data-skin='lavande'][data-dark] .seg { background: rgb(255 255 255 / .06); }
+[data-skin='lavande'][data-dark] .seg button[aria-pressed='true'] { color: var(--ink); }
+[data-skin='lavande'][data-dark] .input, [data-skin='lavande'][data-dark] select.input { background: rgb(255 255 255 / .06); }
+[data-skin='lavande'][data-dark] .keypad button { background: rgb(255 255 255 / .06); }
+[data-skin='lavande'][data-dark] .chip { background: rgb(255 255 255 / .04); }
+[data-skin='lavande'][data-dark] .nav { border-color: rgb(255 255 255 / .09); background: rgb(29 25 41 / .78); box-shadow: 0 14px 34px -14px rgb(0 0 0 / .7); }
+[data-skin='lavande'][data-dark] .toast { background: var(--ink-3); box-shadow: 0 10px 30px -12px rgb(0 0 0 / .6); }
+[data-skin='lavande'][data-dark] .scrim { background: rgb(0 0 0 / .5); }
+[data-skin='lavande'][data-dark] .sheet { background: rgb(29 25 41 / .98); border-top-color: var(--card-line); }
+[data-skin='lavande'][data-dark] .sheet-foot, [data-skin='lavande'][data-dark] .import-foot { background: linear-gradient(to top, rgb(29 25 41 / .98) 75%, transparent); }
+[data-skin='lavande'][data-dark] .alert { background: color-mix(in srgb, var(--pink) 16%, var(--ink-2)); }
